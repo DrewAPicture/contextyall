@@ -28,7 +28,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Stop and ask Drew
 
-- **The Deploy workflow is red on `main`.** If the Deploy run for a merge you made fails (tests or deploy), tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys").
+- **The Deploy workflow is red on `main`.** If the Deploy run for a merge you made fails (tests or deploy), tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys"). One exception: a deploy that fails only at "Check the commit is still the branch tip" because a newer merge landed first is expected, as long as the newer merge's Deploy run succeeds. Report it, but don't stop for it.
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
 - **A fix that would change product behaviour**, such as what a key kind or scope is allowed to do, whether another project's key gets `404`, how entries are stored or versioned, or the `ETag`/`If-Match` semantics. Put the choice to Drew instead of deciding.
