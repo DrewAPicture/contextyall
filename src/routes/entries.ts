@@ -125,6 +125,10 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     if (!row) return void res.status(404).json({ error: 'not_found' });
 
     res.set('ETag', etag(row.version)).set('Last-Modified', new Date(row.updated_at).toUTCString());
+    // updated_at has one-second precision, so two writes in the same second
+    // share a Last-Modified. Let only the ETag decide a 304: Express would
+    // otherwise answer If-Modified-Since with stale 304s.
+    delete req.headers['if-modified-since'];
     if (req.query.meta === '1' || req.query.meta === 'true') {
       return void res.json({ ...meta(row), value: isJson(row.content_type) ? JSON.parse(row.value) : row.value });
     }

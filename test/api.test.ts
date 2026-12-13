@@ -101,6 +101,20 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     await request(app).get(url('k')).set(auth(AGENT)).expect(404);
   });
 
+  it('decides conditional GETs by ETag, not the one-second Last-Modified', async () => {
+    await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
+    const first = await request(app).get(url('k')).set(auth(READER)).expect(200);
+    const lastModified = first.headers['last-modified'];
+    expect(lastModified).toBeTruthy();
+    // A second write within the same second keeps the same Last-Modified.
+    await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('two').expect(200);
+    const again = await request(app).get(url('k')).set(auth(READER)).set('If-Modified-Since', lastModified).expect(200);
+    expect(again.text).toBe('two');
+    await request(app).get(url('k') + '?meta=1').set(auth(READER)).set('If-Modified-Since', lastModified).expect(200);
+    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', '"v2"').expect(304);
+    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', '"v1"').expect(200);
+  });
+
   it('enforces scopes', async () => {
     const res = await request(app).put(url('k')).set(auth(READER)).type('text/plain').send('x').expect(403);
     expect(res.body).toEqual({ error: 'insufficient_scope', required: 'entries:write' });
