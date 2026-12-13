@@ -78,7 +78,7 @@ The platform runs a production install, then `npm run build` (TypeScript to `dis
 `.github/workflows/deploy.yml` deploys `main` with the reusable workflow from [godaddy-nodejs-cicd-actions](https://github.com/DrewAPicture/godaddy-nodejs-cicd-actions). It runs the tests against a throwaway MySQL first, then uploads a zip of the commit to preview and publishes it to live. Git sync must stay off in the hosting panel: the platform refuses zip uploads while it is on.
 
 - **On a push to `main`** it tests, then deploys only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`.
-- **By hand** (Actions, Deploy, Run workflow) it tests `main`, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both.
+- **By hand** (Actions, Deploy, Run workflow) it tests `main`, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both. If `main` moves on while a run is going, its upload is refused rather than putting an older commit back; run it again.
 
 Setup, once:
 

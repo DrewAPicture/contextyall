@@ -87,10 +87,11 @@ jobs:
       app-id: ${{ vars.GODADDY_APP_ID }}
       # The app source always comes from main: the exact commit the test job
       # tested (the pushed commit on a push), so a later merge can't ride
-      # along. On a push, also refuse to deploy it if main has moved on (a
-      # re-run of an old push run).
+      # along. Also refuse to deploy it if main has moved on (main merged
+      # mid-run, or a re-run of an old run), so live can't go back to an
+      # older commit.
       ref: ${{ needs.test.outputs.sha }}
-      require-branch-tip: ${{ github.event_name == 'push' && 'main' || '' }}
+      require-branch-tip: main
       # A push publishes; a manual run follows its mode.
       mode: ${{ github.event_name == 'push' && 'preview-and-publish' || inputs.mode }}
       exclude-paths: .github .claude test vitest.config.ts
