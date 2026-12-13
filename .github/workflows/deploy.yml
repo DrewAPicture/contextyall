@@ -70,10 +70,20 @@ jobs:
           persist-credentials: false
       - id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
       # A release only deploys if it is the repository's latest release and
       # its commit is on main, so publishing (or re-running) an older release
       # can't put older code back on live, and a tag on another branch can't
-      # ship.
+      # ship. It runs last, after the tests, so the check is as close to the
+      # upload as it can be: a newer release published while this one was
+      # testing fails it, instead of this older one deploying after it.
       - name: Check the release is the latest and on main
         if: github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true'
         env:
@@ -92,14 +102,6 @@ jobs:
             echo "::error::$TAG ($SHA) isn't on main (compare status: $status); not deploying it." >&2
             exit 1
           fi
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
 
   deploy:
     needs: test
