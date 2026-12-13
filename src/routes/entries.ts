@@ -9,7 +9,12 @@ const LIST_MAX = 1000;
 // missing key), even for different keys. InnoDB rolls back one transaction, so
 // it is safe to run it again after a short random delay.
 // A create that loses a duplicate-key race is retried the same way.
-const DEADLOCK_ATTEMPTS = 5;
+// Under load (dozens of concurrent creates in one key range) a request can
+// lose several rounds in a row, so allow plenty of attempts and back off
+// exponentially, with full jitter, to spread the retries out.
+const DEADLOCK_ATTEMPTS = 12;
+const RETRY_BASE_MS = 5;
+const RETRY_MAX_MS = 250;
 
 class RetryAttempt extends Error {}
 
@@ -208,7 +213,8 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
       } catch (err) {
         const retryable = err instanceof RetryAttempt || (err as { code?: string }).code === 'ER_LOCK_DEADLOCK';
         if (!retryable || tries >= DEADLOCK_ATTEMPTS) throw err;
-        await new Promise((r) => setTimeout(r, Math.random() * 10 * tries));
+        const cap = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** tries);
+        await new Promise((r) => setTimeout(r, Math.random() * cap));
       }
     }
 
