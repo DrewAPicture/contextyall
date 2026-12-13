@@ -18,8 +18,8 @@ let db: Knex;
 let app: ReturnType<typeof createApp>;
 
 const apiKeys = [
-  `wr4pped:agent:rw:${hashKey(AGENT)}:test agent`,
-  `wr4pped:consumer:r:${hashKey(READER)}`,
+  `my-app:agent:rw:${hashKey(AGENT)}:test agent`,
+  `my-app:consumer:r:${hashKey(READER)}`,
   `otherproj:agent:rw:${hashKey(OTHER)}`,
 ].join(',');
 
@@ -51,7 +51,7 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
   });
 
   const auth = (k: string) => ({ Authorization: `Bearer ${k}` });
-  const url = (key: string, project = 'wr4pped') => `/v1/projects/${project}/entries/${key}`;
+  const url = (key: string, project = 'my-app') => `/v1/projects/${project}/entries/${key}`;
 
   it('migrations and key sync are idempotent', async () => {
     expect(await db('projects').count({ n: '*' }).first()).toEqual({ n: 2 });
@@ -103,26 +103,26 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
   it('validates bodies and keys', async () => {
     await request(app).put(url('bad')).set(auth(AGENT)).type('application/json').send('{nope').expect(400);
     await request(app).put(url('big')).set(auth(AGENT)).type('text/plain').send('x'.repeat(2048)).expect(413);
-    await request(app).put('/v1/projects/wr4pped/entries/a//b').set(auth(AGENT)).type('text/plain').send('x').expect(400);
+    await request(app).put('/v1/projects/my-app/entries/a//b').set(auth(AGENT)).type('text/plain').send('x').expect(400);
   });
 
   it('lists with prefix and pagination', async () => {
     for (const k of ['prs/1', 'prs/2', 'prs/3', 'roadmap', 'pr_x']) {
       await request(app).put(url(k)).set(auth(AGENT)).type('text/plain').send(k).expect(201);
     }
-    const p1 = await request(app).get('/v1/projects/wr4pped/entries?prefix=prs/&limit=2').set(auth(READER)).expect(200);
+    const p1 = await request(app).get('/v1/projects/my-app/entries?prefix=prs/&limit=2').set(auth(READER)).expect(200);
     expect(p1.body.entries.map((e: { key: string }) => e.key)).toEqual(['prs/1', 'prs/2']);
     expect(p1.body.next).toBe('prs/2');
-    const p2 = await request(app).get(`/v1/projects/wr4pped/entries?prefix=prs/&limit=2&after=${p1.body.next}`).set(auth(READER)).expect(200);
+    const p2 = await request(app).get(`/v1/projects/my-app/entries?prefix=prs/&limit=2&after=${p1.body.next}`).set(auth(READER)).expect(200);
     expect(p2.body.entries.map((e: { key: string }) => e.key)).toEqual(['prs/3']);
     expect(p2.body.next).toBeNull();
     // "_" in a prefix is literal, not a LIKE wildcard.
-    const lit = await request(app).get('/v1/projects/wr4pped/entries?prefix=pr_').set(auth(READER)).expect(200);
+    const lit = await request(app).get('/v1/projects/my-app/entries?prefix=pr_').set(auth(READER)).expect(200);
     expect(lit.body.entries.map((e: { key: string }) => e.key)).toEqual(['pr_x']);
   });
 
   it('revokes env-managed keys removed from API_KEYS', async () => {
-    await syncApiKeys(db, parseApiKeys(`wr4pped:agent:rw:${hashKey(AGENT)}`));
+    await syncApiKeys(db, parseApiKeys(`my-app:agent:rw:${hashKey(AGENT)}`));
     await request(app).get(url('a')).set(auth(READER)).expect(401);
     await syncApiKeys(db, parseApiKeys(apiKeys));
     await request(app).get(url('a')).set(auth(READER)).expect(404);

@@ -21,12 +21,12 @@ Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-za
 Every write bumps a version, returned as an `ETag` of the form `"v3"`. Send `If-Match: "v3"` on `PUT` or `DELETE` to fail with `412` if someone else changed it first, or `If-None-Match: *` to only create. Bodies are limited by `MAX_ENTRY_BYTES` (1 MB by default).
 
 ```bash
-curl -X PUT https://<host>/v1/projects/wr4pped/entries/prs/42 \
+curl -X PUT https://<host>/v1/projects/my-app/entries/prs/42 \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{"title":"Add checkout flow","status":"in review"}'
 
-curl https://<host>/v1/projects/wr4pped/entries/prs/42 -H "Authorization: Bearer $KEY"
-curl "https://<host>/v1/projects/wr4pped/entries?prefix=prs/" -H "Authorization: Bearer $KEY"
+curl https://<host>/v1/projects/my-app/entries/prs/42 -H "Authorization: Bearer $KEY"
+curl "https://<host>/v1/projects/my-app/entries?prefix=prs/" -H "Authorization: Bearer $KEY"
 ```
 
 ## API keys
@@ -39,10 +39,10 @@ There are two kinds of key, so access can be managed separately:
 Each key has `r`, `w` or `rw` permissions. Keys are configured in the `API_KEYS` environment variable, and only their SHA-256 hashes ever leave your machine:
 
 ```bash
-npm run key:new -- wr4pped agent rw "wr4pped agent"
+npm run key:new -- my-app agent rw "my-app agent"
 ```
 
-That prints the raw key (hand it to the caller; it is shown once) and a line like `wr4pped:agent:rw:<sha256>:wr4pped agent`. Add the line to `API_KEYS` in the hosting UI, comma-separated with any others, and restart. On boot the app creates any missing projects, adds new keys and revokes keys that were removed from the list.
+That prints the raw key (hand it to the caller; it is shown once) and a line like `my-app:agent:rw:<sha256>:my-app agent`. Add the line to `API_KEYS` in the hosting UI, comma-separated with any others, and restart. On boot the app creates any missing projects, adds new keys and revokes keys that were removed from the list.
 
 ## Configuration
 
