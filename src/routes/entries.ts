@@ -63,16 +63,24 @@ function isJson(type: string): boolean {
   return type === 'application/json' || type.endsWith('+json');
 }
 
-function etag(version: number): string {
-  return `"v${version}"`;
+// The ETag carries the row id as well as the version, so an entry that is
+// deleted and recreated (which restarts at v1) never reuses an old ETag.
+function etag(row: Pick<EntryRow, 'id' | 'version'>): string {
+  return `"${row.id}-v${row.version}"`;
 }
 
+interface Tag { id: string; version: number }
+
 /** Parse If-Match. Returns undefined when absent, null when unparseable. */
-function ifMatchVersion(req: Request): number | undefined | null {
+function ifMatchTag(req: Request): Tag | undefined | null {
   const h = req.get('if-match');
   if (h === undefined) return undefined;
-  const m = /^\s*(?:W\/)?"v(\d+)"\s*$/.exec(h);
-  return m ? Number(m[1]) : null;
+  const m = /^\s*(?:W\/)?"(\d+)-v(\d+)"\s*$/.exec(h);
+  return m ? { id: m[1]!, version: Number(m[2]) } : null;
+}
+
+function matches(row: Pick<EntryRow, 'id' | 'version'> | undefined, tag: Tag): boolean {
+  return !!row && String(row.id) === tag.id && row.version === tag.version;
 }
 
 function meta(row: EntryRow) {
@@ -80,6 +88,7 @@ function meta(row: EntryRow) {
     key: row.entry_key,
     contentType: row.content_type,
     version: row.version,
+    etag: etag(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -99,7 +108,7 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
 
     const q = db('entries')
       .where('project_id', req.apiKey!.projectId)
-      .select('entry_key', 'content_type', 'version', 'created_at', 'updated_at', db.raw('OCTET_LENGTH(value) AS size'))
+      .select('id', 'entry_key', 'content_type', 'version', 'created_at', 'updated_at', db.raw('OCTET_LENGTH(value) AS size'))
       .orderBy('entry_key')
       .limit(limit + 1);
     if (prefix) q.where('entry_key', 'like', `${prefix.replace(/[\\%_]/g, '\\$&')}%`);
@@ -124,15 +133,24 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
       .first();
     if (!row) return void res.status(404).json({ error: 'not_found' });
 
-    res.set('ETag', etag(row.version)).set('Last-Modified', new Date(row.updated_at).toUTCString());
+    res.set('ETag', etag(row)).set('Last-Modified', new Date(row.updated_at).toUTCString());
+    // updated_at has one-second precision, so two writes in the same second
+    // share a Last-Modified. Let only the ETag decide a 304: Express would
+    // otherwise answer If-Modified-Since with stale 304s.
+    delete req.headers['if-modified-since'];
     if (req.query.meta === '1' || req.query.meta === 'true') {
-      return void res.json({ ...meta(row), value: isJson(row.content_type) ? JSON.parse(row.value) : row.value });
+      if (!isJson(row.content_type)) return void res.json({ ...meta(row), value: row.value });
+      // Splice the stored JSON text in as-is (PUT checked that it parses).
+      // JSON.parse and re-serialising would round big integers and rewrite
+      // the value, so ?meta=1 would disagree with a plain GET.
+      const head = JSON.stringify({ ...meta(row), value: null });
+      return void res.type('application/json').send(`${head.slice(0, -'null}'.length)}${row.value}}`);
     }
     res.type(row.content_type).send(row.value);
   });
 
   // Create or replace an entry. The request body is stored as-is (UTF-8) along
-  // with its Content-Type. JSON bodies must parse. Supports If-Match: "vN" for
+  // with its Content-Type. JSON bodies must parse. Supports If-Match: "<id>-vN" for
   // optimistic concurrency and If-None-Match: * for create-only.
   router.put('/entries/*key', write, rawBody, async (req: Request, res: Response) => {
     const key = entryKey(req);
@@ -159,9 +177,15 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
         return void res.status(400).json({ error: 'invalid_json' });
       }
     }
-    const expected = ifMatchVersion(req);
+    const expected = ifMatchTag(req);
     if (expected === null) return void res.status(400).json({ error: 'invalid_if_match' });
-    const createOnly = req.get('if-none-match')?.trim() === '*';
+    // Only `If-None-Match: *` (create-only) is supported. Reject anything else
+    // rather than silently ignoring it and overwriting.
+    const ifNoneMatch = req.get('if-none-match');
+    if (ifNoneMatch !== undefined && ifNoneMatch.trim() !== '*') {
+      return void res.status(400).json({ error: 'invalid_if_none_match' });
+    }
+    const createOnly = ifNoneMatch !== undefined;
 
     const { projectId, id: keyId } = req.apiKey!;
     const attempt = () => db.transaction(async (trx) => {
@@ -171,7 +195,7 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
         .first();
 
       if (current && createOnly) return { status: 412 as const, current };
-      if (expected !== undefined && current?.version !== expected) return { status: 412 as const, current };
+      if (expected !== undefined && !matches(current, expected)) return { status: 412 as const, current };
 
       if (!current) {
         try {
@@ -219,25 +243,25 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     }
 
     if (result.status === 412) {
-      if (result.current) res.set('ETag', etag(result.current.version));
+      if (result.current) res.set('ETag', etag(result.current));
       return void res.status(412).json({ error: 'precondition_failed', currentVersion: result.current?.version ?? null });
     }
-    res.status(result.status).set('ETag', etag(result.row!.version)).json(meta(result.row!));
+    res.status(result.status).set('ETag', etag(result.row!)).json(meta(result.row!));
   });
 
   router.delete('/entries/*key', write, async (req: Request, res: Response) => {
     const key = entryKey(req);
     if (!key) return void res.status(400).json({ error: 'invalid_key' });
-    const expected = ifMatchVersion(req);
+    const expected = ifMatchTag(req);
     if (expected === null) return void res.status(400).json({ error: 'invalid_if_match' });
 
     const q = db('entries').where({ project_id: req.apiKey!.projectId, entry_key: key });
-    if (expected !== undefined) q.where('version', expected);
+    if (expected !== undefined) q.where({ id: expected.id, version: expected.version });
     const deleted = await q.del();
     if (deleted) return void res.status(204).end();
 
-    const exists = await db('entries').where({ project_id: req.apiKey!.projectId, entry_key: key }).first('version');
-    if (exists) return void res.status(412).set('ETag', etag(exists.version)).json({ error: 'precondition_failed', currentVersion: exists.version });
+    const exists = await db('entries').where({ project_id: req.apiKey!.projectId, entry_key: key }).first('id', 'version');
+    if (exists) return void res.status(412).set('ETag', etag(exists)).json({ error: 'precondition_failed', currentVersion: exists.version });
     res.status(404).json({ error: 'not_found' });
   });
 

@@ -18,7 +18,7 @@ All endpoints take `Authorization: Bearer <api key>`. A key belongs to one proje
 
 Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-zap`, `roadmap`. They are case-sensitive, up to 255 characters, and can't end with a space.
 
-Every write bumps a version, returned as an `ETag` of the form `"v3"`. Send `If-Match: "v3"` on `PUT` or `DELETE` to fail with `412` if someone else changed it first, or `If-None-Match: *` to only create. Bodies are limited by `MAX_ENTRY_BYTES` (1 MB by default).
+Every write bumps a version, returned as an `ETag` of the form `"812-v3"` (the entry's id and version, so a deleted and recreated entry never reuses an old ETag; it is also the `etag` field in JSON responses). Send `If-Match: "812-v3"` on `PUT` or `DELETE` to fail with `412` if someone else changed it first, or `If-None-Match: *` to only create (any other `If-None-Match` value gets `400`). Bodies are limited by `MAX_ENTRY_BYTES` (1 MB by default).
 
 ```bash
 curl -X PUT https://<host>/v1/projects/my-app/entries/prs/42 \

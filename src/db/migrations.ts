@@ -17,50 +17,63 @@ const migrations: Migration[] = [
   {
     name: '0001_initial',
     async up(db) {
-      // MySQL commits each CREATE TABLE on its own, so a failed run can leave
-      // earlier tables behind. Skip tables that exist so the rerun can finish.
-      if (!(await db.schema.hasTable('projects'))) await db.schema.createTable('projects', (t) => {
-        t.charset('utf8mb4');
-        t.bigIncrements('id');
-        t.string('project_key', 64).notNullable().unique().collate('utf8mb4_bin');
-        t.string('name', 255).nullable();
-        t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
-        t.timestamp('updated_at').notNullable().defaultTo(db.fn.now());
-      });
+      // MySQL commits each DDL statement on its own, so a failed run can leave
+      // earlier tables behind, and the rerun skips tables that already exist.
+      // Each table is therefore created by ONE statement, with its unique keys
+      // and foreign keys inline: Knex's createTable adds those afterwards as
+      // separate ALTERs, and a run that died between them would leave a table
+      // the rerun skips without its constraints.
+      await db.raw(`
+        CREATE TABLE IF NOT EXISTS \`projects\` (
+          \`id\` bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          \`project_key\` varchar(64) NOT NULL COLLATE utf8mb4_bin,
+          \`name\` varchar(255) NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY \`projects_project_key_unique\` (\`project_key\`)
+        ) DEFAULT CHARACTER SET utf8mb4
+      `);
 
-      if (!(await db.schema.hasTable('api_keys'))) await db.schema.createTable('api_keys', (t) => {
-        t.charset('utf8mb4');
-        t.bigIncrements('id');
-        t.bigInteger('project_id').unsigned().notNullable().references('id').inTable('projects').onDelete('CASCADE');
-        t.string('name', 255).nullable();
-        // Who is calling: an autonomous agent or an API consumer (app, script, CI job).
-        t.enu('kind', ['agent', 'consumer']).notNullable();
-        // Comma-separated scopes, e.g. "entries:read,entries:write".
-        t.string('scopes', 255).notNullable();
-        // SHA-256 of the raw key. The raw key is never stored.
-        t.string('key_hash', 64).notNullable().unique();
-        // True when the key comes from the API_KEYS env var (synced on boot).
-        t.boolean('env_managed').notNullable().defaultTo(false);
-        t.timestamp('last_used_at').nullable();
-        t.timestamp('revoked_at').nullable();
-        t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
-      });
+      await db.raw(`
+        CREATE TABLE IF NOT EXISTS \`api_keys\` (
+          \`id\` bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          \`project_id\` bigint unsigned NOT NULL,
+          \`name\` varchar(255) NULL,
+          -- Who is calling: an autonomous agent or an API consumer (app, script, CI job).
+          \`kind\` enum('agent', 'consumer') NOT NULL,
+          -- Comma-separated scopes, e.g. "entries:read,entries:write".
+          \`scopes\` varchar(255) NOT NULL,
+          -- SHA-256 of the raw key. The raw key is never stored.
+          \`key_hash\` varchar(64) NOT NULL,
+          -- True when the key comes from the API_KEYS env var (synced on boot).
+          \`env_managed\` boolean NOT NULL DEFAULT 0,
+          \`last_used_at\` timestamp NULL,
+          \`revoked_at\` timestamp NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY \`api_keys_key_hash_unique\` (\`key_hash\`),
+          CONSTRAINT \`api_keys_project_id_foreign\` FOREIGN KEY (\`project_id\`)
+            REFERENCES \`projects\` (\`id\`) ON DELETE CASCADE
+        ) DEFAULT CHARACTER SET utf8mb4
+      `);
 
-      if (!(await db.schema.hasTable('entries'))) await db.schema.createTable('entries', (t) => {
-        t.charset('utf8mb4');
-        t.bigIncrements('id');
-        t.bigInteger('project_id').unsigned().notNullable().references('id').inTable('projects').onDelete('CASCADE');
-        // Binary collation: keys are case-sensitive and sort byte-wise.
-        t.string('entry_key', 255).notNullable().collate('utf8mb4_bin');
-        t.string('content_type', 127).notNullable();
-        t.specificType('value', 'LONGTEXT').notNullable();
-        t.integer('version').unsigned().notNullable().defaultTo(1);
-        t.bigInteger('created_by_key_id').unsigned().nullable();
-        t.bigInteger('updated_by_key_id').unsigned().nullable();
-        t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
-        t.timestamp('updated_at').notNullable().defaultTo(db.fn.now());
-        t.unique(['project_id', 'entry_key']);
-      });
+      await db.raw(`
+        CREATE TABLE IF NOT EXISTS \`entries\` (
+          \`id\` bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+          \`project_id\` bigint unsigned NOT NULL,
+          -- Binary collation: keys are case-sensitive and sort byte-wise.
+          \`entry_key\` varchar(255) NOT NULL COLLATE utf8mb4_bin,
+          \`content_type\` varchar(127) NOT NULL,
+          \`value\` LONGTEXT NOT NULL,
+          \`version\` int unsigned NOT NULL DEFAULT 1,
+          \`created_by_key_id\` bigint unsigned NULL,
+          \`updated_by_key_id\` bigint unsigned NULL,
+          \`created_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          \`updated_at\` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY \`entries_project_id_entry_key_unique\` (\`project_id\`, \`entry_key\`),
+          CONSTRAINT \`entries_project_id_foreign\` FOREIGN KEY (\`project_id\`)
+            REFERENCES \`projects\` (\`id\`) ON DELETE CASCADE
+        ) DEFAULT CHARACTER SET utf8mb4
+      `);
     },
     async down(db) {
       await db.schema.dropTableIfExists('entries');
@@ -108,7 +121,14 @@ export async function runMigrations(db: Knex): Promise<string[]> {
   // would block every later boot. The named lock already makes this run
   // exclusive, so clear the flag first.
   await db.migrate.forceFreeMigrationsLock({ migrationSource: source });
-  const [, applied] = await db.migrate.latest({ migrationSource: source });
+  // Preview may run newer code than publish against the same database, so the
+  // ledger can list migrations this build doesn't have. Knex would refuse to
+  // run ("migration directory is corrupt") and the older build couldn't boot;
+  // since migrations stay additive, skip that check and run only what's ours.
+  const [, applied] = await db.migrate.latest({
+    migrationSource: source,
+    disableMigrationsListValidation: true,
+  });
   return applied as string[];
 }
 
