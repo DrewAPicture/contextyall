@@ -60,6 +60,17 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     expect(await db('projects').count({ n: '*' }).first()).toEqual({ n: 2 });
     expect(await db('api_keys').count({ n: '*' }).first()).toEqual({ n: 3 });
     expect(await migrateLatest(db)).toEqual([]);
+    // Unique keys and foreign keys are created with each table, not by later ALTERs.
+    const [idx] = await db.raw(
+      "SELECT CONSTRAINT_NAME AS name FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_TYPE IN ('UNIQUE', 'FOREIGN KEY') ORDER BY CONSTRAINT_NAME",
+    );
+    expect(idx.map((r: { name: string }) => r.name)).toEqual([
+      'api_keys_key_hash_unique',
+      'api_keys_project_id_foreign',
+      'entries_project_id_entry_key_unique',
+      'entries_project_id_foreign',
+      'projects_project_key_unique',
+    ]);
     // A boot killed mid-migration leaves Knex's lock flag set; the next boot clears it.
     await db('knex_migrations_lock').update({ is_locked: 1 });
     expect(await migrateLatest(db)).toEqual([]);
@@ -87,6 +98,15 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     expect(json.body).toEqual({ title: 'Fix', merged: false });
     const env = await request(app).get(url('prs/42') + '?meta=1').set(auth(READER)).expect(200);
     expect(env.body).toMatchObject({ key: 'prs/42', contentType: 'application/json', version: 1, value: { title: 'Fix', merged: false } });
+  });
+
+  it('returns the stored JSON text unchanged in ?meta=1', async () => {
+    const raw = '{"id": 12345678901234567890, "n": 1.50}';
+    await request(app).put(url('big')).set(auth(AGENT)).type('application/json').send(raw).expect(201);
+    const env = await request(app).get(url('big') + '?meta=1').set(auth(READER)).expect(200);
+    expect(env.headers['content-type']).toMatch(/^application\/json/);
+    expect(env.text.endsWith(`"value":${raw}}`)).toBe(true);
+    expect(JSON.parse(env.text)).toMatchObject({ key: 'big', contentType: 'application/json', version: 1 });
   });
 
   it('bumps the version on update and honours If-Match / If-None-Match', async () => {

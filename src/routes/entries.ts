@@ -130,7 +130,12 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     // otherwise answer If-Modified-Since with stale 304s.
     delete req.headers['if-modified-since'];
     if (req.query.meta === '1' || req.query.meta === 'true') {
-      return void res.json({ ...meta(row), value: isJson(row.content_type) ? JSON.parse(row.value) : row.value });
+      if (!isJson(row.content_type)) return void res.json({ ...meta(row), value: row.value });
+      // Splice the stored JSON text in as-is (PUT checked that it parses).
+      // JSON.parse and re-serialising would round big integers and rewrite
+      // the value, so ?meta=1 would disagree with a plain GET.
+      const head = JSON.stringify({ ...meta(row), value: null });
+      return void res.type('application/json').send(`${head.slice(0, -'null}'.length)}${row.value}}`);
     }
     res.type(row.content_type).send(row.value);
   });
