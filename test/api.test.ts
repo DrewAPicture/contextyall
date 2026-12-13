@@ -91,7 +91,8 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     expect(created.body).toMatchObject({ key: 'notes/today', contentType: 'text/plain', version: 1 });
     const got = await request(app).get(url('notes/today')).set(auth(READER)).expect(200);
     expect(got.text).toBe('hello');
-    expect(got.headers.etag).toBe('"v1"');
+    expect(got.headers.etag).toMatch(/^"\d+-v1"$/);
+    expect(got.headers.etag).toBe(created.body.etag);
 
     await request(app).put(url('prs/42')).set(auth(AGENT)).send({ title: 'Fix', merged: false }).expect(201);
     const json = await request(app).get(url('prs/42')).set(auth(READER)).expect(200);
@@ -110,19 +111,34 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
   });
 
   it('bumps the version on update and honours If-Match / If-None-Match', async () => {
-    await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
+    const one = await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
+    const v1 = one.headers.etag as string;
+    const id = /^"(\d+)-v1"$/.exec(v1)![1];
     await request(app).put(url('k')).set(auth(AGENT)).set('If-None-Match', '*').type('text/plain').send('x').expect(412);
-    await request(app).put(url('k')).set(auth(AGENT)).set('If-None-Match', '"v1"').type('text/plain').send('x').expect(400);
-    await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', '"v9"').type('text/plain').send('x').expect(412);
-    const ok = await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', '"v1"').type('text/plain').send('two').expect(200);
+    await request(app).put(url('k')).set(auth(AGENT)).set('If-None-Match', v1).type('text/plain').send('x').expect(400);
+    await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', '"v1"').type('text/plain').send('x').expect(400);
+    await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', `"${id}-v9"`).type('text/plain').send('x').expect(412);
+    const ok = await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', v1).type('text/plain').send('two').expect(200);
     expect(ok.body.version).toBe(2);
-    await request(app).delete(url('k')).set(auth(AGENT)).set('If-Match', '"v1"').expect(412);
-    await request(app).delete(url('k')).set(auth(AGENT)).set('If-Match', '"v2"').expect(204);
+    expect(ok.headers.etag).toBe(`"${id}-v2"`);
+    await request(app).delete(url('k')).set(auth(AGENT)).set('If-Match', v1).expect(412);
+    await request(app).delete(url('k')).set(auth(AGENT)).set('If-Match', ok.headers.etag).expect(204);
     await request(app).get(url('k')).set(auth(AGENT)).expect(404);
+
+    // A recreated entry starts again at v1 but gets a new ETag, so the old
+    // v1 ETag can't overwrite or delete it.
+    const again = await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('new').expect(201);
+    expect(again.headers.etag).not.toBe(v1);
+    await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', v1).type('text/plain').send('stale').expect(412);
+    await request(app).delete(url('k')).set(auth(AGENT)).set('If-Match', v1).expect(412);
+    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', v1).expect(200);
+    const list = await request(app).get(url('').replace(/\/$/, '') + '?prefix=k').set(auth(READER)).expect(200);
+    expect(list.body.entries[0].etag).toBe(again.headers.etag);
   });
 
   it('decides conditional GETs by ETag, not the one-second Last-Modified', async () => {
-    await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
+    const created = await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
+    const id = /^"(\d+)-v1"$/.exec(created.headers.etag)![1];
     const first = await request(app).get(url('k')).set(auth(READER)).expect(200);
     const lastModified = first.headers['last-modified'];
     expect(lastModified).toBeTruthy();
@@ -131,8 +147,8 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     const again = await request(app).get(url('k')).set(auth(READER)).set('If-Modified-Since', lastModified).expect(200);
     expect(again.text).toBe('two');
     await request(app).get(url('k') + '?meta=1').set(auth(READER)).set('If-Modified-Since', lastModified).expect(200);
-    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', '"v2"').expect(304);
-    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', '"v1"').expect(200);
+    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', `"${id}-v2"`).expect(304);
+    await request(app).get(url('k')).set(auth(READER)).set('If-None-Match', `"${id}-v1"`).expect(200);
   });
 
   it('enforces scopes', async () => {
