@@ -13,7 +13,9 @@ on:
   push:
     branches: [main]
   release:
-    types: [published]
+    # released: a full release is published, or a prerelease is promoted to
+    # one. Prereleases themselves don't trigger it.
+    types: [released]
   workflow_dispatch:
     inputs:
       mode:
