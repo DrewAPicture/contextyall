@@ -31,6 +31,10 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      # The commit this job tested. The deploy job uploads exactly this, so a
+      # manual run can't pick up a newer main that merged mid-run.
+      sha: ${{ steps.sha.outputs.sha }}
     services:
       mysql:
         image: mysql:8.4
@@ -59,6 +63,8 @@ jobs:
         with:
           ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
           persist-credentials: false
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -79,10 +85,11 @@ jobs:
       # branch's workflow run can read the token.
       environment: production
       app-id: ${{ vars.GODADDY_APP_ID }}
-      # The app source always comes from main. On a push, take the pushed
-      # commit, so a later merge can't ride along, and refuse to deploy it if
-      # main has moved on (a re-run of an old push run).
-      ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+      # The app source always comes from main: the exact commit the test job
+      # tested (the pushed commit on a push), so a later merge can't ride
+      # along. On a push, also refuse to deploy it if main has moved on (a
+      # re-run of an old push run).
+      ref: ${{ needs.test.outputs.sha }}
       require-branch-tip: ${{ github.event_name == 'push' && 'main' || '' }}
       # A push publishes; a manual run follows its mode.
       mode: ${{ github.event_name == 'push' && 'preview-and-publish' || inputs.mode }}
