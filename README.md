@@ -75,18 +75,20 @@ The platform runs a production install, then `npm run build` (TypeScript to `dis
 
 ### The Deploy workflow
 
-`.github/workflows/deploy.yml` deploys `main` with the reusable workflow from [godaddy-nodejs-cicd-actions](https://github.com/DrewAPicture/godaddy-nodejs-cicd-actions). It runs the tests against a throwaway MySQL first, then uploads a zip of the commit to preview and publishes it to live. Git sync must stay off in the hosting panel: the platform refuses zip uploads while it is on.
+`.github/workflows/deploy.yml` deploys with the reusable workflow from [godaddy-nodejs-cicd-actions](https://github.com/DrewAPicture/godaddy-nodejs-cicd-actions). Every run tests first against a throwaway MySQL, and a deploy uploads a zip of the tested commit to preview, then publishes it to live. Git sync must stay off in the hosting panel: the platform refuses zip uploads while it is on.
 
-- **On a push to `main`** it tests, then deploys only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. If another merge lands before a push run's deploy starts, that deploy fails at "Check the commit is still the branch tip" instead of putting the older commit on live. That red run is expected: the newer merge's own run deploys it.
-- **By hand** (Actions, Deploy, Run workflow) it tests `main`, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both. If `main` moves on while a run is going, its upload is refused rather than putting an older commit back; run it again.
-- **`publish-preview` publishes whatever preview holds**, including a zip uploaded by hand. The test job still tests `main`, but that isn't what gets published, and the check against `main` doesn't run. A green run doesn't mean the published code was tested.
-- **Deploys queue one at a time, and GitHub keeps only the newest waiting one.** A deploy that is waiting is cancelled when another run (push or manual) queues behind it. With `GODADDY_AUTO_DEPLOY` on, starting a manual run while a push deploy is waiting cancels that push deploy, and live stays on the older commit. If a push run's deploy shows as cancelled, run Deploy by hand with `preview-and-publish`.
+- **A push to `main`** only runs the tests. Merging never deploys.
+- **Publishing a GitHub release** deploys it when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. Tag releases `X.Y.Z` (no `v`) on `main`, for example from Releases, "Draft a new release", with generated notes. The run tests the tag's commit and refuses to deploy unless the release is the repository's latest and its commit is on `main`, so an older release can't go back on live. Prereleases never deploy, and with the variable off a release only runs the tests.
+- **By hand** (Actions, Deploy, Run workflow) it tests `main`'s tip, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both. If `main` moves on while a run is going, its upload is refused rather than putting an older commit back; run it again.
+- **`publish-preview` publishes whatever preview holds**, including a zip uploaded by hand. The test job still tests `main`, but that isn't what gets published. A green run doesn't mean the published code was tested.
+- **Deploys queue one at a time, and GitHub keeps only the newest waiting one.** A deploy that is waiting is cancelled when another run queues behind it, and live stays where it was. If a release's deploy shows as cancelled, run Deploy by hand with `preview-and-publish` from the same `main`, or publish a new release.
+- **Don't re-run an old release's failed deploy job on its own** after a newer release has shipped: the latest-release check runs in the test job, so re-running only the deploy job skips it. Re-run the whole workflow instead, which fails the check.
 
 Setup, once:
 
 1. Create a GoDaddy Personal Access Token with `hosting.application:read`, `hosting.source:read`, `hosting.source:write` and `hosting.deployment:execute`.
-2. Create a `production` environment in the repository settings, limit its deployment branches to `main`, and add the token to it as the secret `GODADDY_PAT`.
-3. Add the repository variables `GODADDY_APP_ID` (the app's ID) and `GODADDY_AUTO_DEPLOY` (`true` to deploy every merge to `main`).
+2. Create a `production` environment in the repository settings. Under deployment branches and tags, allow the `main` branch and the release tag pattern (for example `*.*.*`), and add the token as the environment secret `GODADDY_PAT`.
+3. Add the repository variables `GODADDY_APP_ID` (the app's ID) and `GODADDY_AUTO_DEPLOY` (`true` to deploy each published release).
 
 The app's runtime settings (`DB_*`, `API_KEYS` and the rest) stay in the hosting panel; the workflow never touches them.
 

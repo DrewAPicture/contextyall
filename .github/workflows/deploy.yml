@@ -1,16 +1,19 @@
 name: Deploy
 
-# Tests every push to main, then uploads it to GoDaddy Node.js Hosting's
-# preview and publishes it to live when the GODADDY_AUTO_DEPLOY repository
-# variable is "true". A manual run from the Actions tab picks its mode and
-# defaults to preview only. The deploy itself is the reusable workflow in
-# DrewAPicture/godaddy-nodejs-cicd-actions. Needs the GODADDY_PAT secret in
-# the production environment and the GODADDY_APP_ID repository variable; see
-# README "Deploying to GoDaddy Node.js Hosting".
+# Tests every push to main. Publishing a GitHub release (tagged X.Y.Z on main)
+# tests that tag and, when the GODADDY_AUTO_DEPLOY repository variable is
+# "true", uploads it to GoDaddy Node.js Hosting's preview and publishes it to
+# live. A manual run from the Actions tab deploys main's tip,
+# picks its mode and defaults to preview only. The deploy itself is the
+# reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions. Needs the
+# GODADDY_PAT secret in the production environment and the GODADDY_APP_ID
+# repository variable; see README "Deploying to GoDaddy Node.js Hosting".
 
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       mode:
@@ -61,10 +64,34 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          # A push or a release tests its own commit (the tag's commit for a
+          # release); a manual run tests main's tip.
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}
           persist-credentials: false
       - id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # A release only deploys if it is the repository's latest release and
+      # its commit is on main, so publishing (or re-running) an older release
+      # can't put older code back on live, and a tag on another branch can't
+      # ship.
+      - name: Check the release is the latest and on main
+        if: github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [[ "$latest" != "$TAG" ]]; then
+            echo "::error::$TAG isn't the latest release ($latest is); not deploying it." >&2
+            exit 1
+          fi
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)"
+          if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
+            echo "::error::$TAG ($SHA) isn't on main (compare status: $status); not deploying it." >&2
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -76,28 +103,31 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name == 'workflow_dispatch' || vars.GODADDY_AUTO_DEPLOY == 'true'
+    # Manual runs deploy. A release deploys when GODADDY_AUTO_DEPLOY is
+    # "true" (prereleases never do). Pushes to main only test.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true')
     uses: DrewAPicture/godaddy-nodejs-cicd-actions/.github/workflows/reusable-gd-nodejs-deploy.yml@c2d74cc2fe35bec3c7507a99e60cd8655b189507 # 1.0.0
     permissions:
       contents: read
     with:
-      # Holds GODADDY_PAT. Limit its deployment branches to main so no other
-      # branch's workflow run can read the token.
+      # Holds GODADDY_PAT. Limit its deployment branches and tags to main and
+      # the release tags so no other branch's workflow run can read the token.
       environment: production
       app-id: ${{ vars.GODADDY_APP_ID }}
-      # The app source always comes from main: the exact commit the test job
-      # tested (the pushed commit on a push), so a later merge can't ride
-      # along. Also refuse to deploy it if main has moved on (main merged
-      # mid-run, or a re-run of an old run), so live can't go back to an
-      # older commit. publish-preview skips both: it uploads nothing and
-      # publishes whatever preview holds, which the test job never saw.
+      # Upload exactly the commit the test job tested, so nothing newer rides
+      # along. A manual run also refuses to deploy if main has moved on since
+      # (a merge mid-run or a re-run of an old run), so live can't go back to
+      # an older commit; a release was checked in the test job instead, and
+      # main is expected to have moved past an older tag. publish-preview
+      # uploads nothing and publishes whatever preview holds, which the test
+      # job never saw.
       ref: ${{ needs.test.outputs.sha }}
-      require-branch-tip: main
-      # A push publishes; a manual run follows its mode. Every run shares the
-      # reusable workflow's one concurrency group, where GitHub keeps only the
-      # newest pending deploy: a manual run started while a push deploy is
-      # waiting cancels it (see README).
-      mode: ${{ github.event_name == 'push' && 'preview-and-publish' || inputs.mode }}
+      require-branch-tip: ${{ github.event_name == 'workflow_dispatch' && 'main' || '' }}
+      # A release publishes; a manual run follows its mode. Every run shares
+      # the reusable workflow's one concurrency group, where GitHub keeps only
+      # the newest pending deploy: a run queued behind a waiting deploy
+      # cancels it (see README).
+      mode: ${{ github.event_name == 'release' && 'preview-and-publish' || inputs.mode }}
       exclude-paths: .github .claude test vitest.config.ts
     secrets:
       GODADDY_PAT: ${{ secrets.GODADDY_PAT }}
