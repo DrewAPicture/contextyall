@@ -1,0 +1,48 @@
+---
+name: review-loop
+description: Run a ContextY'all PR through the review loop (contextyall only). Each round uses the code-review skill, then fixes critical and important findings, and rounds repeat until one comes back clean. Then merge. Use on every PR into main, and when asked to "run it through the review loop" or to review, fix and merge a contextyall PR.
+---
+
+# The review loop
+
+Adapted from the loop Drew uses on ishList and wr4pped-web. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew".
+
+The loop is for PRs into `main` only. If a release or deploy branch (for example `prod`) is added later, PRs into it are out of scope.
+
+## Steps
+
+1. **Start from a working PR.** There is no CI on PRs yet, so the checks are run by hand. Before pushing:
+   - `npm ci` if `package.json` or `package-lock.json` changed.
+   - `npm run typecheck` (and `npm run build` if `tsconfig.json`, `server.js` or the `build`/`start` scripts changed).
+   - `npm test`. The integration tests skip silently unless `TEST_DB_NAME` is set, so always run them against a disposable MySQL 8 or MariaDB database (they drop and recreate every table): `TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test`. In a cloud container, install MariaDB locally if there's no database. A run where the suite skipped doesn't count as passing.
+   - If routes, auth, config or `src/app.ts` changed, start the app (`npm run dev` with a `.env` from `.env.example`), mint a key with `npm run key:new -- <project> agent rw` and put its line in `API_KEYS`, then hit the changed endpoints with `curl -H "Authorization: Bearer <key>"`. Check the failure paths too: no token (401), another project's key (404), a read-only key on a write (403).
+   - Say which checks couldn't run instead of skipping silently.
+2. **Each round runs in a subagent.** Give it the PR number, the branch, what the PR does and these rules. It runs the `code-review` skill at level `high` on the diff against `main`.
+3. **The same subagent fixes every critical or important finding.** It checks that each one is real, fixes it, re-runs the checks from step 1 on what it touched, then commits and pushes to the PR branch. It reports the findings and the fixes, lists the nits and optional findings without fixing them, and gives the pushed SHA, or says nothing changed.
+4. **Start a new round on the new head.** The loop ends when a round on the final commit finds nothing critical or important. A round that pushed fixes never counts as the clean round.
+5. **Security-sensitive PRs also get one `security-review` pass.** That means PRs touching API key auth or hashing (`src/auth/`, `src/scripts/new-key.ts`, the `API_KEYS` format or boot-time key sync), project scoping in routes (`src/routes/`, anything that decides which project a request may read or write), SQL or migrations (`src/db/`), request parsing, body limits or headers (`src/app.ts`, `helmet`, `MAX_ENTRY_BYTES`), config and anything that reads secrets from env (`src/config.ts`), or any future admin UI that renders stored entries. Real findings from it get fixed the same way.
+6. **Stop after 8 rounds.** If round 8 still finds important issues, stop and ask Drew, with the open findings.
+7. **Bring the final head up to date.** If `main` has moved, merge it into the branch with `git merge --no-ff origin/main`, resolve any conflicts and re-run the step 1 checks. Never rebase or force-push. The final head is the clean commit, or the merge of `main` right after it. If that merge had conflicts, or changed any file the PR touches, run another review round on the merged head before merging.
+8. **Squash-merge the PR into `main`.** If GitHub refuses the merge (for example, a required review on `main`), stop and ask Drew. Never use `gh pr merge --admin` or otherwise bypass branch protection without his explicit OK. Then tell Drew the number of rounds, the important fixes in plain words, and any nits left open.
+
+## Stop and ask Drew
+
+- **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
+- **A fix that would change product behaviour**, such as what a key kind or scope is allowed to do, whether another project's key gets `404`, how entries are stored or versioned, or the `ETag`/`If-Match` semantics. Put the choice to Drew instead of deciding.
+- **The `/v1` API contract.** Agents and scripts in other projects call it. A change that would break an existing caller (renamed or removed routes, fields, status codes or headers) needs Drew's OK. Additive changes are fine.
+- **Migrations.** Preview and publish share one database and migrations run on every boot. Never edit or reorder a migration that is already on `main`, and keep new ones additive (new columns nullable or defaulted). A fix that needs a rename, a drop or a change to an existing migration goes to Drew with a plan.
+- **Deploy and hosting config.** Edits to the `build`/`start` scripts, `engines`, `.npmrc`, `server.js`, any GitHub Actions workflow, or the env vars the platform sets need Drew's explicit OK, even mid-loop.
+
+## Deploys
+
+Deploys to GoDaddy Node.js Hosting go through Git sync or a zip upload in the hosting panel (see README "Deploying"). If Git sync is pointed at `main`, a merge can go live, so check the hosting setup or `AGENTS.md` before the first merge and say in the final report whether the merge deploys.
+
+## Reporting
+
+- **Progress:** keep the thread checklist current with the round count and the important fixes so far, for example "Review-and-fix loop on PR #20 (round 3 running, 4 important fixes so far)".
+- **Manual checks:** if a fix needs checking against the live app or real managed MySQL after the next deploy, list it in the final report.
+
+## Past runs
+
+| PR | What | Rounds | Important fixes |
+| --- | --- | --- | --- |
