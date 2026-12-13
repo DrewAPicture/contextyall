@@ -1,0 +1,91 @@
+name: Deploy
+
+# Tests every push to main, then uploads it to GoDaddy Node.js Hosting's
+# preview and publishes it to live when the GODADDY_AUTO_DEPLOY repository
+# variable is "true". A manual run from the Actions tab picks its mode and
+# defaults to preview only. The deploy itself is the reusable workflow in
+# DrewAPicture/godaddy-nodejs-cicd-actions. Needs the GODADDY_PAT secret in
+# the production environment and the GODADDY_APP_ID repository variable; see
+# README "Deploying to GoDaddy Node.js Hosting".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preview: upload main to preview only. publish-preview: publish what is already in preview, no upload. preview-and-publish: upload main, then publish it."
+        type: choice
+        options:
+          - preview
+          - publish-preview
+          - preview-and-publish
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: contextyall_test
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # Without TEST_DB_NAME the API tests skip and the job passes while
+      # testing nothing, so keep these set.
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: "3306"
+      TEST_DB_NAME: contextyall_test
+      TEST_DB_USER: test
+      TEST_DB_PASSWORD: test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || vars.GODADDY_AUTO_DEPLOY == 'true'
+    uses: DrewAPicture/godaddy-nodejs-cicd-actions/.github/workflows/reusable-gd-nodejs-deploy.yml@c2d74cc2fe35bec3c7507a99e60cd8655b189507 # 1.0.0
+    permissions:
+      contents: read
+    with:
+      # Holds GODADDY_PAT. Limit its deployment branches to main so no other
+      # branch's workflow run can read the token.
+      environment: production
+      app-id: ${{ vars.GODADDY_APP_ID }}
+      # The app source always comes from main. On a push, take the pushed
+      # commit, so a later merge can't ride along, and refuse to deploy it if
+      # main has moved on (a re-run of an old push run).
+      ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+      require-branch-tip: ${{ github.event_name == 'push' && 'main' || '' }}
+      # A push publishes; a manual run follows its mode.
+      mode: ${{ github.event_name == 'push' && 'preview-and-publish' || inputs.mode }}
+      exclude-paths: .github .claude test vitest.config.ts
+    secrets:
+      GODADDY_PAT: ${{ secrets.GODADDY_PAT }}

@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Proposes new releases of the pinned actions, including the reusable
+  # deploy workflow in DrewAPicture/godaddy-nodejs-cicd-actions.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
