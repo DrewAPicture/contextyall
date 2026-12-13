@@ -79,6 +79,8 @@ The platform runs a production install, then `npm run build` (TypeScript to `dis
 
 - **On a push to `main`** it tests, then deploys only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`.
 - **By hand** (Actions, Deploy, Run workflow) it tests `main`, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both. If `main` moves on while a run is going, its upload is refused rather than putting an older commit back; run it again.
+- **`publish-preview` publishes whatever preview holds**, including a zip uploaded by hand. The test job still tests `main`, but that isn't what gets published, and the check against `main` doesn't run. A green run doesn't mean the published code was tested.
+- **Deploys queue one at a time, and GitHub keeps only the newest waiting one.** A deploy that is waiting is cancelled when another run (push or manual) queues behind it. With `GODADDY_AUTO_DEPLOY` on, starting a manual run while a push deploy is waiting cancels that push deploy, and live stays on the older commit. If a push run's deploy shows as cancelled, run Deploy by hand with `preview-and-publish`.
 
 Setup, once:
 

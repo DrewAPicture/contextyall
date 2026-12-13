@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "preview: upload main to preview only. publish-preview: publish what is already in preview, no upload. preview-and-publish: upload main, then publish it."
+        description: "preview: upload main to preview only. publish-preview: publish whatever is already in preview, untested and unchecked against main. preview-and-publish: upload main, then publish it."
         type: choice
         options:
           - preview
@@ -89,10 +89,14 @@ jobs:
       # tested (the pushed commit on a push), so a later merge can't ride
       # along. Also refuse to deploy it if main has moved on (main merged
       # mid-run, or a re-run of an old run), so live can't go back to an
-      # older commit.
+      # older commit. publish-preview skips both: it uploads nothing and
+      # publishes whatever preview holds, which the test job never saw.
       ref: ${{ needs.test.outputs.sha }}
       require-branch-tip: main
-      # A push publishes; a manual run follows its mode.
+      # A push publishes; a manual run follows its mode. Every run shares the
+      # reusable workflow's one concurrency group, where GitHub keeps only the
+      # newest pending deploy: a manual run started while a push deploy is
+      # waiting cancels it (see README).
       mode: ${{ github.event_name == 'push' && 'preview-and-publish' || inputs.mode }}
       exclude-paths: .github .claude test vitest.config.ts
     secrets:
