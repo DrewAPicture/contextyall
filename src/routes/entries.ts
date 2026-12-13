@@ -161,7 +161,13 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     }
     const expected = ifMatchVersion(req);
     if (expected === null) return void res.status(400).json({ error: 'invalid_if_match' });
-    const createOnly = req.get('if-none-match')?.trim() === '*';
+    // Only `If-None-Match: *` (create-only) is supported. Reject anything else
+    // rather than silently ignoring it and overwriting.
+    const ifNoneMatch = req.get('if-none-match');
+    if (ifNoneMatch !== undefined && ifNoneMatch.trim() !== '*') {
+      return void res.status(400).json({ error: 'invalid_if_none_match' });
+    }
+    const createOnly = ifNoneMatch !== undefined;
 
     const { projectId, id: keyId } = req.apiKey!;
     const attempt = () => db.transaction(async (trx) => {

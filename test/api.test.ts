@@ -92,6 +92,7 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
   it('bumps the version on update and honours If-Match / If-None-Match', async () => {
     await request(app).put(url('k')).set(auth(AGENT)).type('text/plain').send('one').expect(201);
     await request(app).put(url('k')).set(auth(AGENT)).set('If-None-Match', '*').type('text/plain').send('x').expect(412);
+    await request(app).put(url('k')).set(auth(AGENT)).set('If-None-Match', '"v1"').type('text/plain').send('x').expect(400);
     await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', '"v9"').type('text/plain').send('x').expect(412);
     const ok = await request(app).put(url('k')).set(auth(AGENT)).set('If-Match', '"v1"').type('text/plain').send('two').expect(200);
     expect(ok.body.version).toBe(2);
