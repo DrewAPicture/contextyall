@@ -5,7 +5,7 @@ description: Run a ContextY'all PR through the review loop (contextyall only). E
 
 # The review loop
 
-Adapted from the loop Drew uses on ishList and wr4pped-web. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew".
+Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew".
 
 The loop is for PRs into `main` only. If a release or deploy branch (for example `prod`) is added later, PRs into it are out of scope.
 
