@@ -73,6 +73,21 @@ TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test
 
 The platform runs a production install, then `npm run build` (TypeScript to `dist/`), then `npm start`. Publish updates with Git sync or a zip upload in the Node.js Hosting UI. Don't include `node_modules`, `dist` or `.env`.
 
+### The Deploy workflow
+
+`.github/workflows/deploy.yml` deploys `main` with the reusable workflow from [godaddy-nodejs-cicd-actions](https://github.com/DrewAPicture/godaddy-nodejs-cicd-actions). It runs the tests against a throwaway MySQL first, then uploads a zip of the commit to preview and publishes it to live. Git sync must stay off in the hosting panel: the platform refuses zip uploads while it is on.
+
+- **On a push to `main`** it tests, then deploys only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`.
+- **By hand** (Actions, Deploy, Run workflow) it tests `main`, then follows the mode you pick: `preview` uploads to preview only, `publish-preview` publishes what is already in preview, and `preview-and-publish` does both.
+
+Setup, once:
+
+1. Create a GoDaddy Personal Access Token with `hosting.application:read`, `hosting.source:read`, `hosting.source:write` and `hosting.deployment:execute`.
+2. Create a `production` environment in the repository settings, limit its deployment branches to `main`, and add the token to it as the secret `GODADDY_PAT`.
+3. Add the repository variables `GODADDY_APP_ID` (the app's ID) and `GODADDY_AUTO_DEPLOY` (`true` to deploy every merge to `main`).
+
+The app's runtime settings (`DB_*`, `API_KEYS` and the rest) stay in the hosting panel; the workflow never touches them.
+
 Before publishing, run GoDaddy's validator from the [nodejs-hosting-agent-skill](https://github.com/godaddy/nodejs-hosting-agent-skill) on a clean checkout. It should exit `0`.
 
 **Preview and publish share one database.** Anything you write from preview lands in live data. Migrations run on every boot, are safe to repeat, and use a MySQL lock so preview and publish booting at once is fine. Keep schema changes additive while the app is live: new columns nullable or defaulted, and renames or drops only in the release that ships code expecting them. Never edit a migration after it has been published; add a new one in `src/db/migrations.ts`.
