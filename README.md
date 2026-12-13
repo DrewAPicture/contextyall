@@ -71,7 +71,7 @@ TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test
 
 ## Deploying to GoDaddy Node.js Hosting
 
-The platform runs a production install, then `npm run build` (TypeScript to `dist/`), then `npm start`. Publish updates with Git sync or a zip upload in the Node.js Hosting UI. Don't include `node_modules`, `dist` or `.env`.
+The platform runs a production install, then `npm run build` (TypeScript to `dist/`), then `npm start`. Publish updates with the Deploy workflow below, or with a zip upload in the Node.js Hosting UI. Keep Git sync off: the workflow's uploads are refused while it is on. Don't include `node_modules`, `dist` or `.env`.
 
 ### The Deploy workflow
 
