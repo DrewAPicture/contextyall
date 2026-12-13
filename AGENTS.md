@@ -10,4 +10,4 @@ Agent-facing context for `contextyall`, the ContextY'all app: a per-project cont
 
 ## Deploys
 
-- Whether GoDaddy Git sync deploys from `main`: not yet recorded. Until it is, the review loop stops and asks Drew before merging.
+- GoDaddy Git sync is disconnected in the hosting panel (Drew, 2026-12-12), so merging to `main` doesn't deploy anything. Deploys are done by hand from the hosting panel. If Git sync is ever reconnected, update this line, because merges to the synced branch would then go live.
