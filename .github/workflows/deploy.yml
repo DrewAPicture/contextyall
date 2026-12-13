@@ -83,9 +83,12 @@ jobs:
       # can't put older code back on live, and a tag on another branch can't
       # ship. It runs last, after the tests, so the check is as close to the
       # upload as it can be: a newer release published while this one was
-      # testing fails it, instead of this older one deploying after it.
+      # testing fails it, instead of this older one deploying after it. It
+      # runs for every non-prerelease release whatever GODADDY_AUTO_DEPLOY
+      # says, so the check and the deploy job's condition can't disagree if
+      # the variable changes mid-run.
       - name: Check the release is the latest and on main
-        if: github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true'
+        if: github.event_name == 'release' && !github.event.release.prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
