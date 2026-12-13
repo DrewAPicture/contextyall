@@ -40,6 +40,7 @@ export const MAX_KEY_NAME_LENGTH = 255;
  * Only hashes go in the environment. `npm run key:new` prints a ready line.
  */
 export function parseApiKeys(raw: string): KeySpec[] {
+  const seen = new Set<string>();
   return raw
     .split(/[,\n]/)
     .map((s) => s.trim())
@@ -52,6 +53,8 @@ export function parseApiKeys(raw: string): KeySpec[] {
       const scopes = SCOPE_SHORTHAND[perms ?? ''];
       if (!scopes) throw new Error(`${where}: permissions must be r, w or rw`);
       if (!hash || !/^[a-f0-9]{64}$/.test(hash)) throw new Error(`${where}: hash must be 64 lowercase hex characters`);
+      if (seen.has(hash)) throw new Error(`${where}: this hash is already listed in API_KEYS`);
+      seen.add(hash);
       const name = label.join(':') || `${projectKey} ${kind}`;
       if (name.length > MAX_KEY_NAME_LENGTH) throw new Error(`${where}: label must be at most ${MAX_KEY_NAME_LENGTH} characters`);
       return { projectKey, kind, scopes, hash, name };

@@ -12,7 +12,7 @@ All endpoints take `Authorization: Bearer <api key>`. A key belongs to one proje
 | --- | --- | --- | --- |
 | `GET` | `/v1/projects/{project}/entries?prefix=&limit=&after=` | read | List entry metadata, sorted by key. Paginate by passing the `next` value as `after`. `limit` defaults to 100, max 1000. |
 | `GET` | `/v1/projects/{project}/entries/{key}` | read | Return the stored body with its original `Content-Type`. Add `?meta=1` for a JSON envelope with version and timestamps. |
-| `PUT` | `/v1/projects/{project}/entries/{key}` | write | Create (`201`) or replace (`200`) an entry. The body is stored as-is with its `Content-Type`. JSON bodies must parse. |
+| `PUT` | `/v1/projects/{project}/entries/{key}` | write | Create (`201`) or replace (`200`) an entry. The body is stored as UTF-8 text with its `Content-Type`: bodies that are not valid UTF-8, or that declare another charset, get `415`. JSON bodies must parse. |
 | `DELETE` | `/v1/projects/{project}/entries/{key}` | write | Delete an entry (`204`). |
 | `GET` | `/health` | none | App and database status. |
 

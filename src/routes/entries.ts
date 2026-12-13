@@ -8,7 +8,10 @@ const LIST_MAX = 1000;
 // Concurrent creates can deadlock on InnoDB gap locks (the locking read of a
 // missing key), even for different keys. InnoDB rolls back one transaction, so
 // it is safe to run it again after a short random delay.
+// A create that loses a duplicate-key race is retried the same way.
 const DEADLOCK_ATTEMPTS = 5;
+
+class RetryAttempt extends Error {}
 
 interface EntryRow {
   id: number;
@@ -35,6 +38,17 @@ function entryKey(req: Request): string | null {
 function baseType(header: string | undefined): string {
   return (header ?? 'text/plain').split(';')[0]!.trim().toLowerCase() || 'text/plain';
 }
+
+/** The charset parameter of a Content-Type, lowercased, or undefined. */
+function charsetParam(header: string | undefined): string | undefined {
+  const m = /;\s*charset\s*=\s*"?([^";\s]+)"?/i.exec(header ?? '');
+  return m ? m[1]!.toLowerCase() : undefined;
+}
+
+// Values are stored as UTF-8 text, so other charsets and bytes that aren't
+// valid UTF-8 are rejected rather than silently changed.
+const UTF8_CHARSETS = new Set(['utf-8', 'utf8', 'us-ascii']);
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 // A `type/subtype` media type (RFC 9110 tokens) that fits content_type VARCHAR(127).
 const MEDIA_TYPE = /^[!#$%&'*+.^_`|~0-9a-z-]+\/[!#$%&'*+.^_`|~0-9a-z-]+$/;
@@ -123,7 +137,16 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     if (contentType.length > MAX_CONTENT_TYPE_LENGTH || !MEDIA_TYPE.test(contentType)) {
       return void res.status(400).json({ error: 'invalid_content_type' });
     }
-    const value = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    const charset = charsetParam(req.get('content-type'));
+    if (charset !== undefined && !UTF8_CHARSETS.has(charset)) {
+      return void res.status(415).json({ error: 'unsupported_charset' });
+    }
+    let value: string;
+    try {
+      value = Buffer.isBuffer(req.body) ? utf8.decode(req.body) : '';
+    } catch {
+      return void res.status(415).json({ error: 'invalid_utf8' });
+    }
     if (isJson(contentType)) {
       try {
         JSON.parse(value);
@@ -156,8 +179,11 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
             updated_by_key_id: keyId,
           });
         } catch (err) {
-          // Lost a race with a concurrent create of the same key.
-          if ((err as { code?: string }).code === 'ER_DUP_ENTRY') return { status: 409 as const };
+          // Lost a race with a concurrent create of the same key (seen under
+          // READ COMMITTED, where there are no gap locks). Run the attempt
+          // again: it then finds the row and replaces it (200) or, for
+          // If-None-Match: *, returns 412.
+          if ((err as { code?: string }).code === 'ER_DUP_ENTRY') throw new RetryAttempt();
           throw err;
         }
       } else {
@@ -180,7 +206,8 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
         result = await attempt();
         break;
       } catch (err) {
-        if ((err as { code?: string }).code !== 'ER_LOCK_DEADLOCK' || tries >= DEADLOCK_ATTEMPTS) throw err;
+        const retryable = err instanceof RetryAttempt || (err as { code?: string }).code === 'ER_LOCK_DEADLOCK';
+        if (!retryable || tries >= DEADLOCK_ATTEMPTS) throw err;
         await new Promise((r) => setTimeout(r, Math.random() * 10 * tries));
       }
     }
@@ -189,7 +216,6 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
       if (result.current) res.set('ETag', etag(result.current.version));
       return void res.status(412).json({ error: 'precondition_failed', currentVersion: result.current?.version ?? null });
     }
-    if (result.status === 409) return void res.status(409).json({ error: 'conflict' });
     res.status(result.status).set('ETag', etag(result.row!.version)).json(meta(result.row!));
   });
 

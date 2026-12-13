@@ -17,7 +17,9 @@ const migrations: Migration[] = [
   {
     name: '0001_initial',
     async up(db) {
-      await db.schema.createTable('projects', (t) => {
+      // MySQL commits each CREATE TABLE on its own, so a failed run can leave
+      // earlier tables behind. Skip tables that exist so the rerun can finish.
+      if (!(await db.schema.hasTable('projects'))) await db.schema.createTable('projects', (t) => {
         t.charset('utf8mb4');
         t.bigIncrements('id');
         t.string('project_key', 64).notNullable().unique().collate('utf8mb4_bin');
@@ -26,7 +28,7 @@ const migrations: Migration[] = [
         t.timestamp('updated_at').notNullable().defaultTo(db.fn.now());
       });
 
-      await db.schema.createTable('api_keys', (t) => {
+      if (!(await db.schema.hasTable('api_keys'))) await db.schema.createTable('api_keys', (t) => {
         t.charset('utf8mb4');
         t.bigIncrements('id');
         t.bigInteger('project_id').unsigned().notNullable().references('id').inTable('projects').onDelete('CASCADE');
@@ -44,7 +46,7 @@ const migrations: Migration[] = [
         t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
       });
 
-      await db.schema.createTable('entries', (t) => {
+      if (!(await db.schema.hasTable('entries'))) await db.schema.createTable('entries', (t) => {
         t.charset('utf8mb4');
         t.bigIncrements('id');
         t.bigInteger('project_id').unsigned().notNullable().references('id').inTable('projects').onDelete('CASCADE');
@@ -102,6 +104,10 @@ export async function withBootLock<T>(db: Knex, fn: () => Promise<T>): Promise<T
 
 /** Run pending migrations. Call it only inside withBootLock. */
 export async function runMigrations(db: Knex): Promise<string[]> {
+  // Knex's own lock flag stays set if a boot was killed mid-migration, which
+  // would block every later boot. The named lock already makes this run
+  // exclusive, so clear the flag first.
+  await db.migrate.forceFreeMigrationsLock({ migrationSource: source });
   const [, applied] = await db.migrate.latest({ migrationSource: source });
   return applied as string[];
 }

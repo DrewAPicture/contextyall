@@ -60,6 +60,9 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     expect(await db('projects').count({ n: '*' }).first()).toEqual({ n: 2 });
     expect(await db('api_keys').count({ n: '*' }).first()).toEqual({ n: 3 });
     expect(await migrateLatest(db)).toEqual([]);
+    // A boot killed mid-migration leaves Knex's lock flag set; the next boot clears it.
+    await db('knex_migrations_lock').update({ is_locked: 1 });
+    expect(await migrateLatest(db)).toEqual([]);
   });
 
   it('rejects missing and unknown tokens', async () => {
@@ -114,6 +117,11 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     // Content-Type must be type/subtype and fit the column.
     await request(app).put(url('ct')).set(auth(AGENT)).set('Content-Type', 'application/' + 'x'.repeat(200)).send('x').expect(400, { error: 'invalid_content_type' });
     await request(app).put(url('ct')).set(auth(AGENT)).set('Content-Type', 'html').send('x').expect(400);
+    // Values are UTF-8 text: other bytes and charsets are refused, not changed.
+    await request(app).put(url('bin')).set(auth(AGENT)).set('Content-Type', 'image/png').send(Buffer.from([0x89, 0x50, 0xff, 0xfe])).expect(415, { error: 'invalid_utf8' });
+    await request(app).put(url('l1')).set(auth(AGENT)).set('Content-Type', 'text/plain; charset=iso-8859-1').send(Buffer.from([0x63, 0x61, 0x66, 0xe9])).expect(415, { error: 'unsupported_charset' });
+    await request(app).put(url('u8')).set(auth(AGENT)).set('Content-Type', 'text/plain; charset=UTF-8').send(Buffer.from('café ✓', 'utf8')).expect(201);
+    expect((await request(app).get(url('u8')).set(auth(AGENT)).expect(200)).text).toBe('café ✓');
   });
 
   it('handles concurrent creates without errors', async () => {
@@ -129,6 +137,10 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
 
   it('rejects API_KEYS labels too long for the name column', () => {
     expect(() => parseApiKeys(`my-app:agent:rw:${hashKey('x')}:${'n'.repeat(256)}`)).toThrow(/label/);
+  });
+
+  it('rejects a hash listed twice in API_KEYS', () => {
+    expect(() => parseApiKeys(`app-a:agent:rw:${hashKey('x')},app-b:consumer:r:${hashKey('x')}`)).toThrow(/already listed/);
   });
 
   it('lists with prefix and pagination', async () => {
