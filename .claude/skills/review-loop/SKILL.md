@@ -5,7 +5,7 @@ description: Run a ContextY'all PR through the review loop (contextyall only). E
 
 # The review loop
 
-Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew" (which include the deploy check, the round limit and a refused merge).
+Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew" (which include a red Deploy run, the round limit and a refused merge).
 
 The loop is for PRs into `main` only. If a release or deploy branch (for example `prod`) is added later, PRs into it are out of scope.
 
@@ -28,7 +28,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Stop and ask Drew
 
-- **The deploy target isn't recorded.** Until `AGENTS.md` records whether Git sync deploys from `main`, ask before merging (see "Deploys").
+- **The Deploy workflow is red on `main`.** If the Deploy run for a merge you made fails (tests or deploy), tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys").
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
 - **A fix that would change product behaviour**, such as what a key kind or scope is allowed to do, whether another project's key gets `404`, how entries are stored or versioned, or the `ETag`/`If-Match` semantics. Put the choice to Drew instead of deciding.
@@ -39,7 +39,12 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Deploys
 
-Deploys to GoDaddy Node.js Hosting go through Git sync or a zip upload in the hosting panel (see the README section "Deploying to GoDaddy Node.js Hosting"). If Git sync is pointed at `main`, a merge can go live. Whether it is gets recorded under "Deploys" in `AGENTS.md`. Until it is recorded there, stop and ask Drew before merging. Once he answers, commit the note to `AGENTS.md` on the PR branch and run another review round on that head, because no commit merges without a clean round on it. Say in the final report whether the merge deploys.
+Every push to `main` runs `.github/workflows/deploy.yml`: the tests, then a deploy to live through GoDaddy's Hosting API when the `GODADDY_AUTO_DEPLOY` repository variable is `true` (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). So when that variable is `true`, the step 8 merge ships to live.
+
+- Before step 8, find out whether the merge will deploy. Read `GODADDY_AUTO_DEPLOY` if you can (repository settings, or `gh api repos/{owner}/{repo}/actions/variables/GODADDY_AUTO_DEPLOY`). If you can't read it, assume it's `true`.
+- Merging while it's `true` needs nothing extra from Drew. But preview and live share one database and every deploy runs the PR's migrations on boot, so hold to the migration rules above strictly.
+- After the merge, check the Deploy run for the merge commit if you can. Report its result, or say you couldn't see it.
+- Say in the final report whether the merge deploys.
 
 ## Reporting
 
