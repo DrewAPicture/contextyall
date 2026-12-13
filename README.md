@@ -1,0 +1,78 @@
+# ContextY'all
+
+A small context store for your projects. Each project gets a key/value store that agents and API consumers can read and write over HTTP: PR notes, security test results, roadmaps, conversation summaries, or any text or JSON blob.
+
+Built for **GoDaddy Node.js Hosting**: Express + TypeScript, managed MySQL through `mysql2`/Knex, and migrations that run on boot.
+
+## API (v1)
+
+All endpoints take `Authorization: Bearer <api key>`. A key belongs to one project, so a key for another project gets `404`.
+
+| Method | Path | Scope | What it does |
+| --- | --- | --- | --- |
+| `GET` | `/v1/projects/{project}/entries?prefix=&limit=&after=` | read | List entry metadata, sorted by key. Paginate by passing the `next` value as `after`. `limit` defaults to 100, max 1000. |
+| `GET` | `/v1/projects/{project}/entries/{key}` | read | Return the stored body with its original `Content-Type`. Add `?meta=1` for a JSON envelope with version and timestamps. |
+| `PUT` | `/v1/projects/{project}/entries/{key}` | write | Create (`201`) or replace (`200`) an entry. The body is stored as UTF-8 text with its `Content-Type`: bodies that are not valid UTF-8, or that declare another charset, get `415`. JSON bodies must parse. |
+| `DELETE` | `/v1/projects/{project}/entries/{key}` | write | Delete an entry (`204`). |
+| `GET` | `/health` | none | App and database status. |
+
+Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-zap`, `roadmap`. They are case-sensitive, up to 255 characters, and can't end with a space.
+
+Every write bumps a version, returned as an `ETag` of the form `"v3"`. Send `If-Match: "v3"` on `PUT` or `DELETE` to fail with `412` if someone else changed it first, or `If-None-Match: *` to only create. Bodies are limited by `MAX_ENTRY_BYTES` (1 MB by default).
+
+```bash
+curl -X PUT https://<host>/v1/projects/my-app/entries/prs/42 \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Add checkout flow","status":"in review"}'
+
+curl https://<host>/v1/projects/my-app/entries/prs/42 -H "Authorization: Bearer $KEY"
+curl "https://<host>/v1/projects/my-app/entries?prefix=prs/" -H "Authorization: Bearer $KEY"
+```
+
+## API keys
+
+There are two kinds of key, so access can be managed separately:
+
+- `agent`: autonomous agents (Claude Code, Cursor and so on).
+- `consumer`: apps, scripts and CI jobs.
+
+Each key has `r`, `w` or `rw` permissions. Keys are configured in the `API_KEYS` environment variable, and only their SHA-256 hashes ever leave your machine:
+
+```bash
+npm run key:new -- my-app agent rw "my-app agent"
+```
+
+That prints the raw key (hand it to the caller; it is shown once) and a line like `my-app:agent:rw:<sha256>:my-app agent`. Add the line to `API_KEYS` in the hosting UI, comma-separated with any others, and restart. On boot the app creates any missing projects, adds new keys and revokes keys that were removed from the list.
+
+## Configuration
+
+| Variable | Set by | Notes |
+| --- | --- | --- |
+| `PORT` | Platform | |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Platform (managed MySQL) | |
+| `API_KEYS` | You, in the hosting UI | See above. Empty means every request is rejected. |
+| `MAX_ENTRY_BYTES` | You (optional) | Default `1048576`. |
+
+## Local development
+
+Needs Node 22 and a MySQL 8 database (MariaDB works for local testing).
+
+```bash
+cp .env.example .env   # fill in DB_* and API_KEYS
+npm install
+npm run dev
+```
+
+Tests run against a disposable database that they wipe:
+
+```bash
+TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test
+```
+
+## Deploying to GoDaddy Node.js Hosting
+
+The platform runs a production install, then `npm run build` (TypeScript to `dist/`), then `npm start`. Publish updates with Git sync or a zip upload in the Node.js Hosting UI. Don't include `node_modules`, `dist` or `.env`.
+
+Before publishing, run GoDaddy's validator from the [nodejs-hosting-agent-skill](https://github.com/godaddy/nodejs-hosting-agent-skill) on a clean checkout. It should exit `0`.
+
+**Preview and publish share one database.** Anything you write from preview lands in live data. Migrations run on every boot, are safe to repeat, and use a MySQL lock so preview and publish booting at once is fine. Keep schema changes additive while the app is live: new columns nullable or defaulted, and renames or drops only in the release that ships code expecting them. Never edit a migration after it has been published; add a new one in `src/db/migrations.ts`.
