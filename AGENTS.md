@@ -10,4 +10,6 @@ Agent-facing context for `contextyall`, the ContextY'all app: a per-project cont
 
 ## Deploys
 
-- GoDaddy Git sync is disconnected in the hosting panel (Drew, 2026-12-12), so merging to `main` doesn't deploy anything. Deploys are done by hand from the hosting panel. If Git sync is ever reconnected, update this line, because merges to the synced branch would then go live.
+- `.github/workflows/deploy.yml` deploys `main` through the reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions, pinned to a release SHA. A push to `main` runs the tests, then deploys to live only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. Check that variable before treating a merge to `main` as safe: when it's on, merging is shipping.
+- GoDaddy Git sync must stay off in the hosting panel (it's off as of 2026-12-12). The platform refuses zip uploads while it's on, so turning it back on breaks the workflow.
+- Preview and live share one database, and migrations run on boot, so even a `preview`-only deploy migrates live's schema. Keep migrations additive (see README).
