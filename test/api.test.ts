@@ -74,6 +74,13 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     // A boot killed mid-migration leaves Knex's lock flag set; the next boot clears it.
     await db('knex_migrations_lock').update({ is_locked: 1 });
     expect(await migrateLatest(db)).toEqual([]);
+    // A newer build (preview) recorded a migration this build doesn't have; boot still works.
+    await db('knex_migrations').insert({ name: '9999_from_newer_build', batch: 99, migration_time: new Date() });
+    try {
+      expect(await migrateLatest(db)).toEqual([]);
+    } finally {
+      await db('knex_migrations').where({ name: '9999_from_newer_build' }).del();
+    }
   });
 
   it('rejects missing and unknown tokens', async () => {

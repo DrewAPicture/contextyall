@@ -121,7 +121,14 @@ export async function runMigrations(db: Knex): Promise<string[]> {
   // would block every later boot. The named lock already makes this run
   // exclusive, so clear the flag first.
   await db.migrate.forceFreeMigrationsLock({ migrationSource: source });
-  const [, applied] = await db.migrate.latest({ migrationSource: source });
+  // Preview may run newer code than publish against the same database, so the
+  // ledger can list migrations this build doesn't have. Knex would refuse to
+  // run ("migration directory is corrupt") and the older build couldn't boot;
+  // since migrations stay additive, skip that check and run only what's ours.
+  const [, applied] = await db.migrate.latest({
+    migrationSource: source,
+    disableMigrationsListValidation: true,
+  });
   return applied as string[];
 }
 
