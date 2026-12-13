@@ -35,7 +35,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Deploys
 
-Deploys to GoDaddy Node.js Hosting go through Git sync or a zip upload in the hosting panel (see README "Deploying"). If Git sync is pointed at `main`, a merge can go live. Whether it is gets recorded under "Deploys" in `AGENTS.md`. Until it is recorded there, stop and ask Drew before merging, and once he answers, add it to `AGENTS.md`. Say in the final report whether the merge deploys.
+Deploys to GoDaddy Node.js Hosting go through Git sync or a zip upload in the hosting panel (see the README section "Deploying to GoDaddy Node.js Hosting"). If Git sync is pointed at `main`, a merge can go live. Whether it is gets recorded under "Deploys" in `AGENTS.md`. Until it is recorded there, stop and ask Drew before merging, and once he answers, add it to `AGENTS.md`. Say in the final report whether the merge deploys.
 
 ## Reporting
 
