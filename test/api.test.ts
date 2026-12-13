@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import type { Knex } from 'knex';
 import { createDb } from '../src/db/knex';
-import { migrateLatest, rollbackAll } from '../src/db/migrations';
+import { migrateLatest, rollbackAll, runMigrations, withBootLock } from '../src/db/migrations';
 import { hashKey, parseApiKeys, syncApiKeys } from '../src/auth/keys';
 import { createApp } from '../src/app';
 
@@ -34,9 +34,12 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     });
     await db.schema.dropTableIfExists('knex_migrations').dropTableIfExists('knex_migrations_lock');
     await db.schema.dropTableIfExists('entries').dropTableIfExists('api_keys').dropTableIfExists('projects');
-    // Two concurrent boots, like preview and publish starting at once.
-    await Promise.all([migrateLatest(db), migrateLatest(db)]);
-    await syncApiKeys(db, parseApiKeys(apiKeys));
+    // Concurrent boots, like preview and publish starting at once (see src/server.ts).
+    const boot = () => withBootLock(db, async () => {
+      await runMigrations(db);
+      await syncApiKeys(db, parseApiKeys(apiKeys));
+    });
+    await Promise.all([boot(), boot(), boot()]);
     await syncApiKeys(db, parseApiKeys(apiKeys)); // repeat boot is a no-op
     app = createApp(db, { maxEntryBytes: 1024 });
   });
@@ -104,6 +107,28 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
     await request(app).put(url('bad')).set(auth(AGENT)).type('application/json').send('{nope').expect(400);
     await request(app).put(url('big')).set(auth(AGENT)).type('text/plain').send('x'.repeat(2048)).expect(413);
     await request(app).put('/v1/projects/my-app/entries/a//b').set(auth(AGENT)).type('text/plain').send('x').expect(400);
+    // A trailing space would collide with the key without it (PAD SPACE collation).
+    await request(app).put(url('notes')).set(auth(AGENT)).type('text/plain').send('A').expect(201);
+    await request(app).put(url('notes%20')).set(auth(AGENT)).type('text/plain').send('B').expect(400);
+    expect((await request(app).get(url('notes')).set(auth(AGENT)).expect(200)).text).toBe('A');
+    // Content-Type must be type/subtype and fit the column.
+    await request(app).put(url('ct')).set(auth(AGENT)).set('Content-Type', 'application/' + 'x'.repeat(200)).send('x').expect(400, { error: 'invalid_content_type' });
+    await request(app).put(url('ct')).set(auth(AGENT)).set('Content-Type', 'html').send('x').expect(400);
+  });
+
+  it('handles concurrent creates without errors', async () => {
+    const put = (k: string) => request(app).put(url(k)).set(auth(AGENT)).type('text/plain').send(k);
+    // Different new keys in the same index gap can deadlock on gap locks.
+    const diff = await Promise.all(Array.from({ length: 6 }, (_, i) => put(`race/k${i}`)));
+    expect(diff.map((r) => r.status)).toEqual(Array(6).fill(201));
+    // The same new key: one create, the rest replace it.
+    const same = await Promise.all(Array.from({ length: 6 }, () => put('race/same')));
+    expect(same.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
+    expect((await request(app).get(url('race/same') + '?meta=1').set(auth(AGENT))).body.version).toBe(6);
+  });
+
+  it('rejects API_KEYS labels too long for the name column', () => {
+    expect(() => parseApiKeys(`my-app:agent:rw:${hashKey('x')}:${'n'.repeat(256)}`)).toThrow(/label/);
   });
 
   it('lists with prefix and pagination', async () => {

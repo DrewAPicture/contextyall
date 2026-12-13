@@ -5,6 +5,10 @@ import { requireKey } from '../auth/middleware';
 const MAX_KEY_LENGTH = 255;
 const LIST_DEFAULT = 100;
 const LIST_MAX = 1000;
+// Concurrent creates can deadlock on InnoDB gap locks (the locking read of a
+// missing key), even for different keys. InnoDB rolls back one transaction, so
+// it is safe to run it again after a short random delay.
+const DEADLOCK_ATTEMPTS = 5;
 
 interface EntryRow {
   id: number;
@@ -22,12 +26,19 @@ function entryKey(req: Request): string | null {
   if (!key || key.length > MAX_KEY_LENGTH) return null;
   // No control characters, and no empty path segments ("a//b", trailing "/").
   if (/[\u0000-\u001f\u007f]/.test(key) || key.split('/').some((s) => s === '')) return null;
+  // utf8mb4_bin pads with spaces when comparing, so "notes " would match the
+  // row for "notes". Reject a trailing space rather than alias the two.
+  if (key.endsWith(' ')) return null;
   return key;
 }
 
 function baseType(header: string | undefined): string {
   return (header ?? 'text/plain').split(';')[0]!.trim().toLowerCase() || 'text/plain';
 }
+
+// A `type/subtype` media type (RFC 9110 tokens) that fits content_type VARCHAR(127).
+const MEDIA_TYPE = /^[!#$%&'*+.^_`|~0-9a-z-]+\/[!#$%&'*+.^_`|~0-9a-z-]+$/;
+const MAX_CONTENT_TYPE_LENGTH = 127;
 
 function isJson(type: string): boolean {
   return type === 'application/json' || type.endsWith('+json');
@@ -109,6 +120,9 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     if (!key) return void res.status(400).json({ error: 'invalid_key' });
 
     const contentType = baseType(req.get('content-type'));
+    if (contentType.length > MAX_CONTENT_TYPE_LENGTH || !MEDIA_TYPE.test(contentType)) {
+      return void res.status(400).json({ error: 'invalid_content_type' });
+    }
     const value = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     if (isJson(contentType)) {
       try {
@@ -122,7 +136,7 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
     const createOnly = req.get('if-none-match')?.trim() === '*';
 
     const { projectId, id: keyId } = req.apiKey!;
-    const result = await db.transaction(async (trx) => {
+    const attempt = () => db.transaction(async (trx) => {
       const current: EntryRow | undefined = await trx('entries')
         .where({ project_id: projectId, entry_key: key })
         .forUpdate()
@@ -160,6 +174,16 @@ export function entriesRouter(db: Knex, opts: { maxEntryBytes: number }): Router
       const row: EntryRow = await trx('entries').where({ project_id: projectId, entry_key: key }).first();
       return { status: current ? (200 as const) : (201 as const), row };
     });
+    let result: Awaited<ReturnType<typeof attempt>>;
+    for (let tries = 1; ; tries++) {
+      try {
+        result = await attempt();
+        break;
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'ER_LOCK_DEADLOCK' || tries >= DEADLOCK_ATTEMPTS) throw err;
+        await new Promise((r) => setTimeout(r, Math.random() * 10 * tries));
+      }
+    }
 
     if (result.status === 412) {
       if (result.current) res.set('ETag', etag(result.current.version));

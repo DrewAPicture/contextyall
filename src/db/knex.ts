@@ -17,6 +17,15 @@ export function createDb(config: Config['db']): Knex {
       charset: 'utf8mb4',
       timezone: 'Z',
     },
-    pool: { min: 0, max: 10 },
+    pool: {
+      min: 0,
+      max: 10,
+      // `timezone: 'Z'` only tells mysql2 to read dates as UTC. TIMESTAMP
+      // columns come back in the session time zone, which defaults to the
+      // server's, so pin every connection's session to UTC to match.
+      afterCreate(conn: { query(sql: string, cb: (err: Error | null) => void): void }, done: (err: Error | null, conn: unknown) => void) {
+        conn.query("SET time_zone = '+00:00'", (err) => done(err, conn));
+      },
+    },
   });
 }

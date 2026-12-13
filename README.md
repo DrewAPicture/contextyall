@@ -16,7 +16,7 @@ All endpoints take `Authorization: Bearer <api key>`. A key belongs to one proje
 | `DELETE` | `/v1/projects/{project}/entries/{key}` | write | Delete an entry (`204`). |
 | `GET` | `/health` | none | App and database status. |
 
-Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-zap`, `roadmap`. They are case-sensitive and up to 255 characters.
+Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-zap`, `roadmap`. They are case-sensitive, up to 255 characters, and can't end with a space.
 
 Every write bumps a version, returned as an `ETag` of the form `"v3"`. Send `If-Match: "v3"` on `PUT` or `DELETE` to fail with `412` if someone else changed it first, or `If-None-Match: *` to only create. Bodies are limited by `MAX_ENTRY_BYTES` (1 MB by default).
 

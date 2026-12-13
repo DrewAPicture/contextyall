@@ -78,27 +78,41 @@ const LOCK_NAME = 'contextyall_migrate';
 const LOCK_TIMEOUT_SECONDS = 60;
 
 /**
- * Run pending migrations. Safe to call on every boot, and safe when preview
- * and publish boot at the same time: a MySQL named lock serialises the runs,
- * and Knex's ledger table skips migrations that already ran.
+ * Run `fn` while holding a MySQL named lock, so boot work that preview and
+ * publish both do (migrations, API key sync) runs one boot at a time.
+ * Named locks belong to a connection, so one connection is held for the whole
+ * run. `fn` must not take the lock again.
  */
-export async function migrateLatest(db: Knex): Promise<string[]> {
-  // Named locks belong to a connection, so hold one connection for the whole run.
+export async function withBootLock<T>(db: Knex, fn: () => Promise<T>): Promise<T> {
   const conn = await db.client.acquireConnection();
   try {
     const [rows] = await conn.promise().query('SELECT GET_LOCK(?, ?) AS got', [LOCK_NAME, LOCK_TIMEOUT_SECONDS]);
     if (!rows[0] || Number(rows[0].got) !== 1) {
-      throw new Error(`Timed out waiting for migration lock after ${LOCK_TIMEOUT_SECONDS}s`);
+      throw new Error(`Timed out waiting for the boot lock after ${LOCK_TIMEOUT_SECONDS}s`);
     }
     try {
-      const [, applied] = await db.migrate.latest({ migrationSource: source });
-      return applied as string[];
+      return await fn();
     } finally {
       await conn.promise().query('SELECT RELEASE_LOCK(?)', [LOCK_NAME]);
     }
   } finally {
     await db.client.releaseConnection(conn);
   }
+}
+
+/** Run pending migrations. Call it only inside withBootLock. */
+export async function runMigrations(db: Knex): Promise<string[]> {
+  const [, applied] = await db.migrate.latest({ migrationSource: source });
+  return applied as string[];
+}
+
+/**
+ * Run pending migrations. Safe to call on every boot, and safe when preview
+ * and publish boot at the same time: a MySQL named lock serialises the runs,
+ * and Knex's ledger table skips migrations that already ran.
+ */
+export async function migrateLatest(db: Knex): Promise<string[]> {
+  return withBootLock(db, () => runMigrations(db));
 }
 
 export async function rollbackAll(db: Knex): Promise<void> {

@@ -1,6 +1,6 @@
 import { loadConfig } from './config';
 import { createDb } from './db/knex';
-import { migrateLatest } from './db/migrations';
+import { runMigrations, withBootLock } from './db/migrations';
 import { parseApiKeys, syncApiKeys } from './auth/keys';
 import { createApp } from './app';
 
@@ -8,13 +8,18 @@ async function main() {
   const config = loadConfig();
   const db = createDb(config.db);
 
-  // The platform only runs install, build and start, so schema setup happens
-  // here. If it fails, exit rather than serve a half-migrated schema.
-  const applied = await migrateLatest(db);
-  if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
-
   const keys = parseApiKeys(config.apiKeys);
-  await syncApiKeys(db, keys);
+
+  // The platform only runs install, build and start, so schema setup happens
+  // here. If it fails, exit rather than serve a half-migrated schema. Preview
+  // and publish share one database and can boot at once, so migrations and
+  // key sync run under one named lock.
+  const applied = await withBootLock(db, async () => {
+    const done = await runMigrations(db);
+    await syncApiKeys(db, keys);
+    return done;
+  });
+  if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
   console.log(`API keys synced: ${keys.length} active from API_KEYS`);
   if (!keys.length) console.warn('API_KEYS is empty, so every API request will be rejected.');
 

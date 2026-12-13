@@ -28,6 +28,8 @@ export interface KeySpec {
 }
 
 export const PROJECT_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+/** Length of the api_keys.name column. */
+export const MAX_KEY_NAME_LENGTH = 255;
 
 /**
  * Parse the API_KEYS env var. Format, one key per item, separated by commas
@@ -50,7 +52,9 @@ export function parseApiKeys(raw: string): KeySpec[] {
       const scopes = SCOPE_SHORTHAND[perms ?? ''];
       if (!scopes) throw new Error(`${where}: permissions must be r, w or rw`);
       if (!hash || !/^[a-f0-9]{64}$/.test(hash)) throw new Error(`${where}: hash must be 64 lowercase hex characters`);
-      return { projectKey, kind, scopes, hash, name: label.join(':') || `${projectKey} ${kind}` };
+      const name = label.join(':') || `${projectKey} ${kind}`;
+      if (name.length > MAX_KEY_NAME_LENGTH) throw new Error(`${where}: label must be at most ${MAX_KEY_NAME_LENGTH} characters`);
+      return { projectKey, kind, scopes, hash, name };
     });
 }
 
