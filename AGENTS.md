@@ -10,6 +10,6 @@ Agent-facing context for `contextyall`, the ContextY'all app: a per-project cont
 
 ## Deploys
 
-- `.github/workflows/deploy.yml` deploys `main` through the reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions, pinned to a release SHA. A push to `main` runs the tests, then deploys to live only when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. Check that variable before treating a merge to `main` as safe: when it's on, merging is shipping.
+- `.github/workflows/deploy.yml` deploys through the reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions, pinned to a release SHA. A push to `main` only runs the tests, so merging never deploys. Publishing a GitHub release (tag `X.Y.Z` on `main`) deploys it to live when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. Don't publish releases or run Deploy unless Drew asks.
 - GoDaddy Git sync must stay off in the hosting panel (it's off as of 2026-12-12). The platform refuses zip uploads while it's on, so turning it back on breaks the workflow.
 - Preview and live share one database, and migrations run on boot, so even a `preview`-only deploy migrates live's schema. Keep migrations additive (see README).

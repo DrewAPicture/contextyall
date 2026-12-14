@@ -28,7 +28,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Stop and ask Drew
 
-- **The Deploy workflow is red on `main`.** If the Deploy run for a merge you made fails (tests or deploy), tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys"). One exception: a deploy that fails only at "Check the commit is still the branch tip" because a newer merge landed first is expected, as long as the newer merge's Deploy run succeeds. Report it, but don't stop for it.
+- **The Deploy workflow is red on `main`.** If the Deploy run (tests) for a merge you made fails, tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys").
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
 - **A fix that would change product behaviour**, such as what a key kind or scope is allowed to do, whether another project's key gets `404`, how entries are stored or versioned, or the `ETag`/`If-Match` semantics. Put the choice to Drew instead of deciding.
@@ -39,12 +39,11 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Deploys
 
-Every push to `main` runs `.github/workflows/deploy.yml`: the tests, then a deploy to live through GoDaddy's Hosting API when the `GODADDY_AUTO_DEPLOY` repository variable is `true` (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). So when that variable is `true`, the step 8 merge ships to live.
+Every push to `main` runs `.github/workflows/deploy.yml`, which only runs the tests: merging never deploys. Deploys happen when Drew publishes a GitHub release (and the `GODADDY_AUTO_DEPLOY` repository variable is `true`) or runs Deploy by hand (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). Don't publish releases or run Deploy as part of the loop.
 
-- Before step 8, find out whether the merge will deploy. Read `GODADDY_AUTO_DEPLOY` if you can (repository settings, or `gh api repos/{owner}/{repo}/actions/variables/GODADDY_AUTO_DEPLOY`). If you can't read it, assume it's `true`.
-- Merging while it's `true` needs nothing extra from Drew. But preview and live share one database and every deploy runs the PR's migrations on boot, so hold to the migration rules above strictly.
-- After the merge, check the Deploy run for the merge commit if you can. Report its result, or say you couldn't see it.
-- Say in the final report whether the merge deploys.
+- The next release ships everything merged since the last one, and preview and live share one database with migrations running on boot, so hold to the migration rules above strictly.
+- After the merge, check the Deploy run (tests) for the merge commit if you can. Report its result, or say you couldn't see it.
+- Say in the final report that the merge doesn't deploy until the next release.
 
 ## Reporting
 
