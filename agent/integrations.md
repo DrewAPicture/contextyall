@@ -1,9 +1,3 @@
----
-purpose: Runtime connections (MySQL) and the configuration that drives them; load when touching data access or debugging connectivity.
-date: 2026-12-14
-generated-by: gdc:analyze-repo
----
-
 # Integrations
 
 ```mermaid

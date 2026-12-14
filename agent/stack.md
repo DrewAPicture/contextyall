@@ -1,9 +1,3 @@
----
-purpose: Language, framework and key dependencies; load for orientation at the start of any task.
-date: 2026-12-14
-generated-by: gdc:analyze-repo
----
-
 # Stack
 
 | Item | Value | Source |

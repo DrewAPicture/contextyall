@@ -1,9 +1,3 @@
----
-purpose: Build, test, run and key-generation commands, and CI behaviour; load before running commands or when CI fails.
-date: 2026-12-14
-generated-by: gdc:analyze-repo
----
-
 # Commands
 
 | Command | What it does |

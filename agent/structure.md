@@ -1,9 +1,3 @@
----
-purpose: Directory layout and where to add new code; load when navigating or deciding where something belongs.
-date: 2026-12-14
-generated-by: gdc:analyze-repo
----
-
 # Structure
 
 | Path | Contents |

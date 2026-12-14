@@ -1,9 +1,3 @@
----
-purpose: Project-specific conventions for auth, migrations, boot and entry writes; load before writing routes, migrations or auth code.
-date: 2026-12-14
-generated-by: gdc:analyze-repo
----
-
 # Patterns
 
 | Pattern | Detail | Where |
