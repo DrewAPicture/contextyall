@@ -1,7 +1,7 @@
 name: Deploy
 
-# Tests every push to main. Publishing a GitHub release (tagged X.Y.Z on main)
-# tests that tag and, when the GODADDY_AUTO_DEPLOY repository variable is
+# Publishing a GitHub release (tagged X.Y.Z on main) tests that tag with the
+# CI workflow and, when the GODADDY_AUTO_DEPLOY repository variable is
 # "true", uploads it to GoDaddy Node.js Hosting's preview and publishes it to
 # live. A manual run from the Actions tab deploys main's tip,
 # picks its mode and defaults to preview only. The deploy itself is the
@@ -10,8 +10,6 @@ name: Deploy
 # repository variable; see README "Deploying to GoDaddy Node.js Hosting".
 
 on:
-  push:
-    branches: [main]
   release:
     # released: a full release is published, or a prerelease is promoted to
     # one. Prereleases themselves don't trigger it.
@@ -32,75 +30,35 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-    outputs:
-      # The commit this job tested. The deploy job uploads exactly this, so a
-      # manual run can't pick up a newer main that merged mid-run.
-      sha: ${{ steps.sha.outputs.sha }}
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_DATABASE: contextyall_test
-          MYSQL_USER: test
-          MYSQL_PASSWORD: test
-          MYSQL_ROOT_PASSWORD: root
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-    env:
-      # Without TEST_DB_NAME the API tests skip and the job passes while
-      # testing nothing, so keep these set.
-      TEST_DB_HOST: 127.0.0.1
-      TEST_DB_PORT: "3306"
-      TEST_DB_NAME: contextyall_test
-      TEST_DB_USER: test
-      TEST_DB_PASSWORD: test
+    with:
+      # A release tests its tag's commit; a manual run tests main's tip.
+      ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}
+
+  check-release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A push or a release tests its own commit (the tag's commit for a
-          # release); a manual run tests main's tip.
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}
-          persist-credentials: false
-      - id: sha
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      # MySQL 8.4 authenticates with caching_sha2_password. A first login over
-      # plain TCP needs the server's RSA key, which mysql2 won't fetch, so the
-      # tests fail to connect. One TLS login caches the password on the
-      # server; after that, plain connections pass the fast path.
-      - name: Warm up the test database login
-        run: mysql --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=test --password=test --execute='SELECT 1' contextyall_test
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - run: npm test
       # A release only deploys if it is the repository's latest release and
       # its commit is on main, so publishing (or re-running) an older release
       # can't put older code back on live, and a tag on another branch can't
-      # ship. It runs last, after the tests, so the check is as close to the
-      # upload as it can be: a newer release published while this one was
-      # testing fails it, instead of this older one deploying after it. It
-      # runs for every non-prerelease release whatever GODADDY_AUTO_DEPLOY
-      # says, so the check and the deploy job's condition can't disagree if
-      # the variable changes mid-run.
+      # ship. It runs after the tests, so the check is as close to the upload
+      # as it can be: a newer release published while this one was testing
+      # fails it, instead of this older one deploying after it. It runs for
+      # every non-prerelease release whatever GODADDY_AUTO_DEPLOY says, so the
+      # check and the deploy job's condition can't disagree if the variable
+      # changes mid-run. On a manual run the job does nothing.
       - name: Check the release is the latest and on main
         if: github.event_name == 'release' && !github.event.release.prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
-          SHA: ${{ steps.sha.outputs.sha }}
+          SHA: ${{ needs.test.outputs.sha }}
         run: |
           set -euo pipefail
           latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
@@ -115,9 +73,9 @@ jobs:
           fi
 
   deploy:
-    needs: test
+    needs: [test, check-release]
     # Manual runs deploy. A release deploys when GODADDY_AUTO_DEPLOY is
-    # "true" (prereleases never do). Pushes to main only test.
+    # "true" (prereleases never do).
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true')
     uses: DrewAPicture/godaddy-nodejs-cicd-actions/.github/workflows/reusable-gd-nodejs-deploy.yml@c2d74cc2fe35bec3c7507a99e60cd8655b189507 # 1.0.0
     permissions:
@@ -130,7 +88,7 @@ jobs:
       # Upload exactly the commit the test job tested, so nothing newer rides
       # along. A manual run also refuses to deploy if main has moved on since
       # (a merge mid-run or a re-run of an old run), so live can't go back to
-      # an older commit; a release was checked in the test job instead, and
+      # an older commit; a release was checked in check-release instead, and
       # main is expected to have moved past an older tag. publish-preview
       # uploads nothing and publishes whatever preview holds, which the test
       # job never saw.
