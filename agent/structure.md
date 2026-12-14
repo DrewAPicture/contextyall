@@ -13,7 +13,8 @@
 | `src/scripts/new-key.ts` | CLI behind `npm run key:new` |
 | `test/api.test.ts` | Single integration suite for the whole API |
 | `.claude/skills/review-loop/` | PR review loop skill |
-| `.github/workflows/deploy.yml` | Test and deploy workflow |
+| `.github/workflows/ci.yml` | Typecheck, build and test workflow (PRs, pushes to `main`, called by Deploy) |
+| `.github/workflows/deploy.yml` | Deploy workflow (releases and manual runs) |
 
 Where to add things:
 - New endpoint: a router in `src/routes/`, mounted in `src/app.ts` under `/v1/projects/:projectKey`.
