@@ -1,0 +1,86 @@
+name: CI
+
+# Typechecks, builds and runs the tests against a throwaway MySQL on every
+# pull request into main and every push to main. Deploy calls it before each
+# deploy, so there is one definition of "the tests pass".
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit SHA or branch to test."
+        type: string
+        required: true
+    outputs:
+      sha:
+        description: "The commit that was tested."
+        value: ${{ jobs.test.outputs.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      # A new push to a PR cancels that PR's older run. Every other run gets
+      # a group of its own, so it never waits on or cancels another.
+      group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      # The commit this job tested. Deploy uploads exactly this, so a manual
+      # run can't pick up a newer main that merged mid-run.
+      sha: ${{ steps.sha.outputs.sha }}
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: contextyall_test
+          MYSQL_USER: test
+          MYSQL_PASSWORD: test
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # Without TEST_DB_NAME the API tests skip and the job passes while
+      # testing nothing, so keep these set.
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: "3306"
+      TEST_DB_NAME: contextyall_test
+      TEST_DB_USER: test
+      TEST_DB_PASSWORD: test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # A caller (Deploy) passes the commit or branch to test; otherwise
+          # test the commit that triggered the run (a PR's merge commit).
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # MySQL 8.4 authenticates with caching_sha2_password. A first login over
+      # plain TCP needs the server's RSA key, which mysql2 won't fetch, so the
+      # tests fail to connect. One TLS login caches the password on the
+      # server; after that, plain connections pass the fast path.
+      - name: Warm up the test database login
+        run: mysql --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=test --password=test --execute='SELECT 1' contextyall_test
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test

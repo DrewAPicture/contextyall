@@ -5,13 +5,13 @@ description: Run a ContextY'all PR through the review loop (contextyall only). E
 
 # The review loop
 
-Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew" (which include a red Deploy run, the round limit and a refused merge).
+Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew" (which include red CI on `main`, the round limit and a refused merge).
 
 The loop is for PRs into `main` only. If a release or deploy branch (for example `prod`) is added later, PRs into it are out of scope.
 
 ## Steps
 
-1. **Start from a working PR.** There is no CI on PRs yet, so the checks are run by hand. Before pushing:
+1. **Start from a working PR.** CI (`.github/workflows/ci.yml`) runs typecheck, build and the tests on every PR, and must be green on the head before merging. Run the checks below by hand too, before pushing:
    - `npm ci` if `package.json` or `package-lock.json` changed.
    - `npm run typecheck` (and `npm run build` if `tsconfig.json`, `server.js` or the `build`/`start` scripts changed).
    - `npm test`. The integration tests skip silently unless `TEST_DB_NAME` is set, so always run them against a disposable MySQL 8 or MariaDB database (they drop and recreate every table): `TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test`. In a cloud container, install MariaDB locally if there's no database. A run where the suite skipped doesn't count as passing.
@@ -28,7 +28,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Stop and ask Drew
 
-- **The Deploy workflow is red on `main`.** If the Deploy run (tests) for a merge you made fails, tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys").
+- **CI is red on `main`.** If the CI run for a merge you made fails, tell Drew with the run link and don't merge more PRs on top of it until he answers (see "Deploys").
 - **Round 8 still has important findings** (step 6), or **GitHub refuses the merge** (step 8).
 - **A security finding whose fix is a judgement call.** Fix it yourself only when the fix is clearly right.
 - **A fix that would change product behaviour**, such as what a key kind or scope is allowed to do, whether another project's key gets `404`, how entries are stored or versioned, or the `ETag`/`If-Match` semantics. Put the choice to Drew instead of deciding.
@@ -39,10 +39,10 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Deploys
 
-Every push to `main` runs `.github/workflows/deploy.yml`, which only runs the tests: merging never deploys. Deploys happen when Drew publishes a GitHub release (and the `GODADDY_AUTO_DEPLOY` repository variable is `true`) or runs Deploy by hand (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). Don't publish releases or run Deploy as part of the loop.
+Every push to `main` runs CI (`.github/workflows/ci.yml`) and nothing else: merging never deploys. Deploys happen when Drew publishes a GitHub release (and the `GODADDY_AUTO_DEPLOY` repository variable is `true`) or runs Deploy by hand (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). Don't publish releases or run Deploy as part of the loop.
 
 - The next release ships everything merged since the last one, and preview and live share one database with migrations running on boot, so hold to the migration rules above strictly.
-- After the merge, check the Deploy run (tests) for the merge commit if you can. Report its result, or say you couldn't see it.
+- After the merge, check the CI run for the merge commit if you can. Report its result, or say you couldn't see it.
 - Say in the final report that the merge doesn't deploy until the next release.
 
 ## Reporting
