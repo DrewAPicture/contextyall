@@ -72,7 +72,6 @@ jobs:
             exit 1
           fi
 
-
   deploy:
     needs: [test, check-release]
     # Manual runs deploy. A release deploys when GODADDY_AUTO_DEPLOY is
@@ -89,7 +88,7 @@ jobs:
       # Upload exactly the commit the test job tested, so nothing newer rides
       # along. A manual run also refuses to deploy if main has moved on since
       # (a merge mid-run or a re-run of an old run), so live can't go back to
-      # an older commit; a release was checked in the test job instead, and
+      # an older commit; a release was checked in check-release instead, and
       # main is expected to have moved past an older tag. publish-preview
       # uploads nothing and publishes whatever preview holds, which the test
       # job never saw.
