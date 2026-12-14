@@ -13,3 +13,15 @@ Agent-facing context for `contextyall`, the ContextY'all app: a per-project cont
 - `.github/workflows/deploy.yml` deploys through the reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions, pinned to a release SHA. A push to `main` only runs the tests, so merging never deploys. Publishing a GitHub release (tag `X.Y.Z` on `main`) deploys it to live when the `GODADDY_AUTO_DEPLOY` repository variable is `true`. Don't publish releases or run Deploy unless Drew asks.
 - GoDaddy Git sync must stay off in the hosting panel (it's off as of 2026-12-12). The platform refuses zip uploads while it's on, so turning it back on breaks the workflow.
 - Preview and live share one database, and migrations run on boot, so even a `preview`-only deploy migrates live's schema. Keep migrations additive (see README).
+
+## Project Context
+
+Reference files are in `agent/`. Read the relevant file when your task matches the trigger.
+
+| File | Read when |
+|------|-----------|
+| `agent/stack.md` | Starting any task: orientation to language, framework and hosting |
+| `agent/structure.md` | Finding where to add something, navigating unfamiliar directories |
+| `agent/commands.md` | Before running any command; when CI fails |
+| `agent/patterns.md` | Writing routes, auth, migrations or entry-write code that must follow project conventions |
+| `agent/integrations.md` | Touching data access or configuration, debugging database connectivity |
