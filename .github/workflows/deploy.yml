@@ -76,6 +76,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # MySQL 8.4 authenticates with caching_sha2_password. A first login over
+      # plain TCP needs the server's RSA key, which mysql2 won't fetch, so the
+      # tests fail to connect. One TLS login caches the password on the
+      # server; after that, plain connections pass the fast path.
+      - name: Warm up the test database login
+        run: mysql --host=127.0.0.1 --port=3306 --ssl-mode=REQUIRED --user=test --password=test --execute='SELECT 1' contextyall_test
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
