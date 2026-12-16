@@ -15,7 +15,8 @@ function int(name: string, raw: string | undefined, fallback: number): number {
  *   MySQL 8 authenticates with caching_sha2_password, whose first login needs
  *   either TLS or the server's RSA key, so a plain connection can't log in.
  * - `verify`: encrypt and check the certificate against DB_SSL_CA (PEM), or
- *   Node's built-in CAs when DB_SSL_CA is unset.
+ *   Node's built-in CAs when DB_SSL_CA is unset, and check that it names
+ *   DB_HOST.
  * - `off`: plain TCP, for local databases without TLS.
  */
 export type DbSsl = 'required' | 'verify' | 'off';

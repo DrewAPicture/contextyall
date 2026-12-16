@@ -31,12 +31,16 @@ export function createDb(config: Config['db']): Knex {
   });
 }
 
-function sslOptions(config: Config['db']): { rejectUnauthorized: boolean; ca?: string } | undefined {
+function sslOptions(config: Config['db']): { rejectUnauthorized: boolean; verifyIdentity?: boolean; ca?: string } | undefined {
   switch (config.ssl) {
     case 'off':
       return undefined;
-    case 'verify':
-      return config.sslCa ? { rejectUnauthorized: true, ca: config.sslCa } : { rejectUnauthorized: true };
+    case 'verify': {
+      // mysql2 skips the host name check unless verifyIdentity is set, which
+      // would accept any certificate a trusted CA issued.
+      const verify = { rejectUnauthorized: true, verifyIdentity: true };
+      return config.sslCa ? { ...verify, ca: config.sslCa } : verify;
+    }
     default:
       return { rejectUnauthorized: false };
   }
