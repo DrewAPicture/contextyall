@@ -33,7 +33,7 @@ curl "https://<host>/v1/projects/my-app/entries?prefix=prs/" -H "Authorization: 
 
 `bruno/` is a [Bruno](https://www.usebruno.com/) collection covering `/health` and the entries API, with **Local** (`http://localhost:3000`) and **Production** (`https://contextyall.dev`) environments. Open the `bruno` folder in Bruno as a collection.
 
-Keys never go in the collection: the environments read them from `bruno/.env` (gitignored) as `{{process.env.CTX_AGENT_KEY}}` and so on. Copy `bruno/.env.example` to `bruno/.env` and fill it in, or symlink an env file that already holds the keys (`ln -s ../.env.smoke bruno/.env`). Requests send `apiKey`, which defaults to the agent key; set it to `{{consumerKey}}` in an environment to use the consumer key.
+Keys never go in the collection: the environments read them, and the project key (`CTX_PROJECT`), from `bruno/.env` (gitignored) as `{{process.env.CTX_AGENT_KEY}}` and so on. Copy `bruno/.env.example` to `bruno/.env` and fill it in, or symlink an env file that already holds the keys (`ln -s ../.env.smoke bruno/.env`). Requests send `apiKey`, which defaults to the agent key; set it to `{{consumerKey}}` in an environment to use the consumer key.
 
 The `entries` folder is a round trip on `entryKey` (default `bruno/scratch`): create, read, read with `?meta=1`, update with `If-Match`, list by prefix, delete. Each request has tests, so it also runs from the CLI:
 
