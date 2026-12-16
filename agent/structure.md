@@ -17,6 +17,7 @@
 | `.github/workflows/ci.yml` | CI: typecheck, build and tests on PRs and pushes to `main`; Deploy calls it |
 | `.github/workflows/release-finalize.yml` | On a merged release PR: tags, creates the GitHub release, starts Deploy |
 | `.github/workflows/deploy.yml` | Deploy a release tag: checks it, runs CI on it, then deploys |
+| `bruno/` | Bruno collection for `/health` and the entries API (Local and Production environments; keys from gitignored `bruno/.env`) |
 
 Where to add things:
 - New endpoint: a router in `src/routes/`, mounted in `src/app.ts` under `/v1/projects/:projectKey`.

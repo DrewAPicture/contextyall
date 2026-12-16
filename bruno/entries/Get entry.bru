@@ -1,0 +1,23 @@
+meta {
+  name: Get entry
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}
+  body: none
+  auth: inherit
+}
+
+docs {
+  Returns the stored body with its original `Content-Type`.
+}
+
+tests {
+  test("returns the stored body", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers["content-type"]).to.match(/^application\/json/);
+    expect(res.body.title).to.equal("Written from Bruno");
+  });
+}

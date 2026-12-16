@@ -1,0 +1,30 @@
+meta {
+  name: List entries by prefix
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries?prefix={{entryKey}}&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  prefix: {{entryKey}}
+  limit: 10
+}
+
+docs {
+  Entry metadata sorted by key. Pass `next` as `after` for the next page.
+
+  Lists by `entryKey` itself as the prefix, so the key sorts first on the page wherever `entryKey` lives.
+}
+
+tests {
+  test("lists the entry", function () {
+    expect(res.status).to.equal(200);
+    const keys = res.body.entries.map((e) => e.key);
+    expect(keys).to.include(bru.getEnvVar("entryKey"));
+  });
+}

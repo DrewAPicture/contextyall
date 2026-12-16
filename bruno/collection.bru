@@ -1,0 +1,23 @@
+meta {
+  name: ContextY'all
+}
+
+auth {
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{apiKey}}
+}
+
+docs {
+  # ContextY'all API
+
+  Requests for the v1 entries API and `/health`. Pick the **Local** or **Production** environment.
+
+  API keys come from `bruno/.env` (gitignored), read as `{{process.env.NAME}}`. Copy `bruno/.env.example` to `bruno/.env` and fill it in, or symlink an existing env file there.
+
+  `apiKey` is the key every request sends. It defaults to the agent key; set it to `{{consumerKey}}` in the environment to try the consumer key.
+
+  The **entries** folder runs in order as a round trip on `entryKey`: create, read raw, read with `?meta=1` (saves the ETag), update with `If-Match`, list by prefix, delete, then confirm it's gone. On Production this writes to live data, so keep `entryKey` under a scratch prefix.
+}
