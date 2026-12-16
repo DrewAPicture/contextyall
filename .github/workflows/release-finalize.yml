@@ -1,0 +1,96 @@
+name: Release - Finalize
+
+# When a release PR (release/x.y.z into main) is merged, tags the merge commit
+# x.y.z, creates the GitHub release "vx.y.z" with the notes from the PR body,
+# and, when the GODADDY_AUTO_DEPLOY repository variable is "true", starts the
+# Deploy workflow on the new tag. See .claude/skills/release/SKILL.md.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  finalize:
+    if: github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
+    runs-on: ubuntu-latest
+    permissions:
+      # Create the tag and the release.
+      contents: write
+      # Start the Deploy workflow.
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+      AUTO_DEPLOY: ${{ vars.GODADDY_AUTO_DEPLOY }}
+    steps:
+      - name: Checkout the merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - name: Check the version
+        id: version
+        run: |
+          version="${BRANCH#release/}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Release branch $BRANCH doesn't name an x.y.z version." >&2
+            exit 1
+          fi
+          pkg="$(node -p 'require("./package.json").version')"
+          if [ "$pkg" != "$version" ]; then
+            echo "::error::package.json says $pkg, but the release branch says $version." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Create the tag and release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The release notes are the part of the PR body between the markers.
+          printf '%s\n' "$PR_BODY" | tr -d '\r' | awk '
+            /<!-- release-notes:end -->/ { keep = 0 }
+            keep { print }
+            /<!-- release-notes:start -->/ { keep = 1 }
+          ' > notes.md
+          if grep -q '[^[:space:]]' notes.md; then
+            notes=(--notes-file notes.md)
+          else
+            echo "::warning::No release notes between the markers in the PR body; using GitHub's generated notes." >&2
+            notes=(--generate-notes)
+          fi
+          # An existing tag must already be on the merge commit: creating a
+          # release on an existing tag ignores --target.
+          if tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$VERSION" --jq .sha 2> /dev/null)"; then
+            if [ "$tagged" != "$MERGE_SHA" ]; then
+              echo "::error::Tag $VERSION already exists, on $tagged, not $MERGE_SHA." >&2
+              exit 1
+            fi
+          fi
+          # A re-run after a later step failed finds the release already made.
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $VERSION already exists on $MERGE_SHA."
+            exit 0
+          fi
+          gh release create "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$MERGE_SHA" \
+            --title "v$VERSION" \
+            "${notes[@]}"
+
+      - name: Start the Deploy workflow
+        if: env.AUTO_DEPLOY == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/dispatches" \
+            -f ref="$VERSION" \
+            -f "inputs[mode]=preview-and-publish"
+          echo "Started Deploy on $VERSION."

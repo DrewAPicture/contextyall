@@ -7,7 +7,7 @@ description: Run a ContextY'all PR through the review loop (contextyall only). E
 
 Adapted from the review loop Drew uses in other projects. `AGENTS.md` makes this loop the default for every PR into `main`, so opening a PR, or Drew saying "run it through the review loop", also approves the merge at the end. Nothing else needs asking, except the items under "Stop and ask Drew" (which include red CI on `main`, the round limit and a refused merge).
 
-The loop is for PRs into `main` only. If a release or deploy branch (for example `prod`) is added later, PRs into it are out of scope.
+The loop is for PRs into `main` only. Release PRs (`release/x.y.z`, made by the `release` skill) are out of scope too: they only bump the version, and merging one ships it, so only merge one when Drew means to ship.
 
 ## Steps
 
@@ -39,7 +39,7 @@ The loop is for PRs into `main` only. If a release or deploy branch (for example
 
 ## Deploys
 
-Every push to `main` runs CI (`.github/workflows/ci.yml`) and nothing else: merging never deploys. Deploys happen when Drew publishes a GitHub release (and the `GODADDY_AUTO_DEPLOY` repository variable is `true`) or runs Deploy by hand (see "Deploys" in `AGENTS.md` and the README section "Deploying to GoDaddy Node.js Hosting"). Don't publish releases or run Deploy as part of the loop.
+Every push to `main` runs CI (`.github/workflows/ci.yml`) and nothing else: merging a normal PR never deploys. Deploys happen when a release PR merges (and the `GODADDY_AUTO_DEPLOY` repository variable is `true`) or Drew runs Deploy by hand on a release tag (see "Releasing" and "Deploys" in `AGENTS.md`). Don't cut releases or run Deploy as part of the loop.
 
 - The next release ships everything merged since the last one, and preview and live share one database with migrations running on boot, so hold to the migration rules above strictly.
 - After the merge, check the CI run for the merge commit if you can. Report its result, or say you couldn't see it.

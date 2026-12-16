@@ -17,6 +17,6 @@ TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test
 
 Also honours `TEST_DB_HOST` and `TEST_DB_PORT` (defaults `127.0.0.1`, `3306`).
 
-CI (`.github/workflows/ci.yml`, on pull requests and pushes to `main`, and called by Deploy before every deploy): MySQL 8.4 service, a TLS "warm up" login (mysql2 can't fetch the RSA key on first plain login), then `npm ci`, `typecheck`, `build`, `test`. With `TEST_DB_NAME` unset the tests skip and still pass, so keep it set in CI.
+CI (`.github/workflows/ci.yml`, on pull requests and pushes to `main`, and called by Deploy on the release tag before every upload): MySQL 8.4 service, a TLS "warm up" login (mysql2 can't fetch the RSA key on first plain login), then `npm ci`, `typecheck`, `build`, `test`. With `TEST_DB_NAME` unset the tests skip and still pass, so keep it set in CI.
 
-Deploys and releases: see `AGENTS.md` (Deploys) and `README.md`.
+Releases: the `release` skill opens a `release/x.y.z` PR; merging it runs `release-finalize.yml` (tag + GitHub release) and, with `GODADDY_AUTO_DEPLOY=true`, Deploy on the new tag. The latest `x.y.z` tag is the released version; `package.json` on `main` can lag behind it. Details: `AGENTS.md` (Releasing, Deploys) and README "Deploying to GoDaddy Node.js Hosting".
