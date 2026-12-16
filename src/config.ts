@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 // All configuration comes from environment variables. On GoDaddy Node.js
 // Hosting, PORT and DB_* are injected by the platform; the rest are set in the
 // hosting UI. Locally, copy .env.example to .env (never upload .env).
@@ -13,9 +15,10 @@ function int(name: string, raw: string | undefined, fallback: number): number {
  * How to use TLS for the database connection (DB_SSL):
  * - `verify` (default): encrypt, check the certificate against DB_SSL_CA
  *   (PEM), or Node's built-in CAs when DB_SSL_CA is unset, and check that it
- *   names DB_HOST, or DB_SSL_SERVERNAME when that is set. MySQL 8 authenticates with caching_sha2_password, whose
- *   first login sends the password inside TLS, so the certificate is checked
- *   to keep a man in the middle from reading it.
+ *   names DB_HOST (or DB_SSL_SERVERNAME when that is set). MySQL 8
+ *   authenticates with caching_sha2_password, whose first login sends the
+ *   password inside TLS, so the certificate is checked to keep a man in the
+ *   middle from reading it.
  * - `required`: encrypt, without checking the server's certificate (for a
  *   database with a self-signed certificate and no CA to check it against).
  * - `off`: plain TCP, for local databases without TLS.
@@ -27,6 +30,15 @@ function dbSsl(raw: string | undefined): DbSsl {
   if (v === '') return 'verify';
   if (v === 'required' || v === 'verify' || v === 'off') return v;
   throw new Error('DB_SSL must be required, verify or off');
+}
+
+function dbSslServername(raw: string | undefined): string | undefined {
+  const v = raw?.trim();
+  if (!v) return undefined;
+  // mysql2 sends no server name for an IP, and Node then checks the
+  // certificate against "localhost" instead.
+  if (isIP(v)) throw new Error('DB_SSL_SERVERNAME must be a host name, not an IP address');
+  return v;
 }
 
 export interface Config {
@@ -62,7 +74,7 @@ export function loadConfig(): Config {
       ssl: dbSsl(process.env.DB_SSL),
       // Hosting panels often store multi-line values with literal \n.
       sslCa: process.env.DB_SSL_CA?.replace(/\\n/g, '\n') || undefined,
-      sslServername: process.env.DB_SSL_SERVERNAME?.trim() || undefined,
+      sslServername: dbSslServername(process.env.DB_SSL_SERVERNAME),
     },
     apiKeys: process.env.API_KEYS ?? '',
     maxEntryBytes: int('MAX_ENTRY_BYTES', process.env.MAX_ENTRY_BYTES, 1024 * 1024),

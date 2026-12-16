@@ -30,6 +30,11 @@ describe('DB_SSL', () => {
     expect(loadConfig().db.sslServername).toBeUndefined();
   });
 
+  it('rejects an IP address in DB_SSL_SERVERNAME', () => {
+    vi.stubEnv('DB_SSL_SERVERNAME', '10.0.0.5');
+    expect(() => loadConfig()).toThrow('DB_SSL_SERVERNAME must be a host name');
+  });
+
   it('reads literal \\n in DB_SSL_CA as newlines', () => {
     vi.stubEnv('DB_SSL_CA', '-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE-----');
     expect(loadConfig().db.sslCa).toBe('-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----');

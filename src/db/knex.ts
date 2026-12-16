@@ -18,7 +18,8 @@ export function createDb(config: Config['db']): Knex {
     connection: {
       host: servername ?? config.host,
       ...(servername && {
-        stream: () => net.connect(config.port, realHost).setNoDelay(true),
+        // mysql2 only sets these on sockets it opens itself.
+        stream: () => net.connect(config.port, realHost).setNoDelay(true).setKeepAlive(true, 0),
       }),
       port: config.port,
       database: config.database,
