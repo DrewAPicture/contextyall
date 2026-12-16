@@ -51,6 +51,7 @@ That prints the raw key (hand it to the caller; it is shown once) and a line lik
 | `PORT` | Platform | |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Platform (managed MySQL) | |
 | `DB_SSL` | You (optional) | `verify` (default): connect over TLS, check the certificate against `DB_SSL_CA` or Node's built-in CAs, and check that it names `DB_HOST` (so `DB_HOST` must be the host name on the certificate, not an IP). `required`: TLS without checking the certificate, for a database with a self-signed certificate; someone on the network path could then read the password. `off`: plain TCP, for a local database without TLS. MySQL 8 can't do a first login over plain TCP, so leave TLS on in production. |
+| `DB_SSL_SERVERNAME` | You (optional) | For `DB_SSL=verify`: the host name the database's certificate is issued for, when `DB_HOST` is a different name (such as `localhost` or an IP). The certificate is checked against this name instead. Use it when boot fails with "Hostname/IP does not match certificate's altnames": set it to a name the error lists (for a `*.` wildcard, replace `*` with any single label: `*.db.example.com` matches `x.db.example.com` but not `db.example.com`). It must be a host name, not an IP. |
 | `DB_SSL_CA` | You (optional) | The database's CA certificate (PEM) for `DB_SSL=verify`. `\n` is read as a newline. |
 | `API_KEYS` | You, in the hosting UI | See above. Empty means every request is rejected. |
 | `MAX_ENTRY_BYTES` | You (optional) | Default `1048576`. |

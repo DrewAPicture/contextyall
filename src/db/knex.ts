@@ -1,3 +1,4 @@
+import net from 'node:net';
 import knex, { Knex } from 'knex';
 import type { Config } from '../config';
 
@@ -6,10 +7,20 @@ export function createDb(config: Config['db']): Knex {
   if (missing.length) {
     throw new Error(`Missing database config: ${missing.map((k) => `DB_${k === 'database' ? 'NAME' : k.toUpperCase()}`).join(', ')}`);
   }
+  // mysql2 checks the certificate against the host it connects to. When the
+  // certificate names another host (DB_SSL_SERVERNAME), hand mysql2 that name
+  // as its host, so TLS checks the certificate against it, and open the TCP
+  // connection to DB_HOST ourselves.
+  const servername = config.ssl === 'verify' ? config.sslServername : undefined;
+  const realHost = config.host as string;
   return knex({
     client: 'mysql2',
     connection: {
-      host: config.host,
+      host: servername ?? config.host,
+      ...(servername && {
+        // mysql2 only sets these on sockets it opens itself.
+        stream: () => net.connect(config.port, realHost).setNoDelay(true).setKeepAlive(true, 0),
+      }),
       port: config.port,
       database: config.database,
       user: config.user,
