@@ -53,7 +53,7 @@ Only merge the release PR when the user means to ship. "Cut a release" means ope
    ## What's Changed
    * <PR title> by @<author> in https://github.com/DrewAPicture/contextyall/pull/<N>
 
-   **Full Changelog**: https://github.com/DrewAPicture/contextyall/compare/<last>...<new-version>
+   **Full Changelog**: https://github.com/DrewAPicture/contextyall/compare/<last>...<new-version> (first release: https://github.com/DrewAPicture/contextyall/commits/<new-version>)
 
    ## Deploy notes
    * <anything the deploy needs or changes>
