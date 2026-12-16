@@ -40,7 +40,8 @@ jobs:
       sha: ${{ steps.sha.outputs.sha }}
     services:
       mysql:
-        image: mysql:8.4
+        # Docker Hub rate-limits anonymous pulls from shared runners; ECR Public mirrors the official image.
+        image: public.ecr.aws/docker/library/mysql:8.4
         env:
           MYSQL_DATABASE: contextyall_test
           MYSQL_USER: test
