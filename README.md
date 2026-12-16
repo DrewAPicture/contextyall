@@ -50,7 +50,7 @@ That prints the raw key (hand it to the caller; it is shown once) and a line lik
 | --- | --- | --- |
 | `PORT` | Platform | |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Platform (managed MySQL) | |
-| `DB_SSL` | You (optional) | `required` (default): connect over TLS without checking the certificate. `verify`: also check it, against `DB_SSL_CA` or Node's built-in CAs, and check that it names `DB_HOST` (so `DB_HOST` must be the host name on the certificate, not an IP). `off`: plain TCP, for a local database without TLS. MySQL 8 can't do a first login over plain TCP, so leave TLS on in production. |
+| `DB_SSL` | You (optional) | `verify` (default): connect over TLS, check the certificate against `DB_SSL_CA` or Node's built-in CAs, and check that it names `DB_HOST` (so `DB_HOST` must be the host name on the certificate, not an IP). `required`: TLS without checking the certificate, for a database with a self-signed certificate; someone on the network path could then read the password. `off`: plain TCP, for a local database without TLS. MySQL 8 can't do a first login over plain TCP, so leave TLS on in production. |
 | `DB_SSL_CA` | You (optional) | The database's CA certificate (PEM) for `DB_SSL=verify`. `\n` is read as a newline. |
 | `API_KEYS` | You, in the hosting UI | See above. Empty means every request is rejected. |
 | `MAX_ENTRY_BYTES` | You (optional) | Default `1048576`. |
@@ -60,7 +60,7 @@ That prints the raw key (hand it to the caller; it is shown once) and a line lik
 Needs Node 22 and a MySQL 8 database (MariaDB works for local testing).
 
 ```bash
-cp .env.example .env   # fill in DB_* and API_KEYS; DB_SSL=off if your database has no TLS
+cp .env.example .env   # fill in DB_* and API_KEYS; see DB_SSL below for local databases
 npm install
 npm run dev
 ```
@@ -71,7 +71,7 @@ Tests run against a disposable database that they wipe:
 TEST_DB_NAME=contextyall_test TEST_DB_USER=... TEST_DB_PASSWORD=... npm test
 ```
 
-Both connect over TLS by default, and fail with "Server does not support secure connection" against a database without it (as many local MariaDB installs are). Set `DB_SSL=off` in `.env`, or `TEST_DB_SSL=off` for the tests, to connect without TLS.
+The app checks the database's TLS certificate by default, which a local database's self-signed certificate fails: set `DB_SSL=required` in `.env` (as `.env.example` does), or `DB_SSL=off` for a database without TLS (as many local MariaDB installs are). The tests connect with `required` by default; set `TEST_DB_SSL=off` for a database without TLS.
 
 ## Deploying to GoDaddy Node.js Hosting
 

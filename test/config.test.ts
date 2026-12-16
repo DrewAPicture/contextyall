@@ -4,14 +4,16 @@ import { loadConfig } from '../src/config';
 describe('DB_SSL', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('defaults to required', () => {
+  it('defaults to verify', () => {
     vi.stubEnv('DB_SSL', '');
-    expect(loadConfig().db.ssl).toBe('required');
+    expect(loadConfig().db.ssl).toBe('verify');
   });
 
   it('accepts verify and off, ignoring case', () => {
     vi.stubEnv('DB_SSL', 'Verify');
     expect(loadConfig().db.ssl).toBe('verify');
+    vi.stubEnv('DB_SSL', 'REQUIRED');
+    expect(loadConfig().db.ssl).toBe('required');
     vi.stubEnv('DB_SSL', 'off');
     expect(loadConfig().db.ssl).toBe('off');
   });

@@ -11,19 +11,20 @@ function int(name: string, raw: string | undefined, fallback: number): number {
 
 /**
  * How to use TLS for the database connection (DB_SSL):
- * - `required` (default): encrypt, without checking the server's certificate.
- *   MySQL 8 authenticates with caching_sha2_password, whose first login needs
- *   either TLS or the server's RSA key, so a plain connection can't log in.
- * - `verify`: encrypt and check the certificate against DB_SSL_CA (PEM), or
- *   Node's built-in CAs when DB_SSL_CA is unset, and check that it names
- *   DB_HOST.
+ * - `verify` (default): encrypt, check the certificate against DB_SSL_CA
+ *   (PEM), or Node's built-in CAs when DB_SSL_CA is unset, and check that it
+ *   names DB_HOST. MySQL 8 authenticates with caching_sha2_password, whose
+ *   first login sends the password inside TLS, so the certificate is checked
+ *   to keep a man in the middle from reading it.
+ * - `required`: encrypt, without checking the server's certificate (for a
+ *   database with a self-signed certificate and no CA to check it against).
  * - `off`: plain TCP, for local databases without TLS.
  */
 export type DbSsl = 'required' | 'verify' | 'off';
 
 function dbSsl(raw: string | undefined): DbSsl {
   const v = (raw ?? '').trim().toLowerCase();
-  if (v === '') return 'required';
+  if (v === '') return 'verify';
   if (v === 'required' || v === 'verify' || v === 'off') return v;
   throw new Error('DB_SSL must be required, verify or off');
 }
