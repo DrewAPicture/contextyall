@@ -1,0 +1,21 @@
+meta {
+  name: Delete entry
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}
+  body: none
+  auth: inherit
+}
+
+docs {
+  `204` on success. Add an `If-Match` header to delete only an unchanged entry.
+}
+
+tests {
+  test("deleted", function () {
+    expect(res.status).to.equal(204);
+  });
+}

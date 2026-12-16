@@ -1,0 +1,33 @@
+meta {
+  name: Create or replace entry
+  type: http
+  seq: 1
+}
+
+put {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title": "Written from Bruno",
+    "status": "draft"
+  }
+}
+
+docs {
+  `201` when the key is new, `200` when it replaces an entry. Add `If-None-Match: *` to only create.
+}
+
+script:post-response {
+  if (res.headers.etag) bru.setVar("etag", res.headers.etag);
+}
+
+tests {
+  test("created or replaced", function () {
+    expect(res.status).to.be.oneOf([200, 201]);
+    expect(res.headers.etag).to.match(/^"\d+-v\d+"$/);
+  });
+}

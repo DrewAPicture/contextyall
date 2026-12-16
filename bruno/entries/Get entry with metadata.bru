@@ -1,0 +1,32 @@
+meta {
+  name: Get entry with metadata
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}?meta=1
+  body: none
+  auth: inherit
+}
+
+params:query {
+  meta: 1
+}
+
+docs {
+  JSON envelope with `key`, `contentType`, `version`, `etag`, timestamps and `value`. Saves `etag` for the If-Match update.
+}
+
+script:post-response {
+  if (res.body && res.body.etag) bru.setVar("etag", res.body.etag);
+}
+
+tests {
+  test("returns the metadata envelope", function () {
+    expect(res.status).to.equal(200);
+    expect(res.body.key).to.equal(bru.getEnvVar("entryKey"));
+    expect(res.body.etag).to.equal(res.headers.etag);
+    expect(res.body.value.title).to.equal("Written from Bruno");
+  });
+}

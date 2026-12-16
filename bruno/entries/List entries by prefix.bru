@@ -1,0 +1,28 @@
+meta {
+  name: List entries by prefix
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries?prefix=bruno/&limit=100
+  body: none
+  auth: inherit
+}
+
+params:query {
+  prefix: bruno/
+  limit: 100
+}
+
+docs {
+  Entry metadata sorted by key. Pass `next` as `after` for the next page.
+}
+
+tests {
+  test("lists the entry", function () {
+    expect(res.status).to.equal(200);
+    const keys = res.body.entries.map((e) => e.key);
+    expect(keys).to.include(bru.getEnvVar("entryKey"));
+  });
+}

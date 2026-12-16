@@ -1,0 +1,37 @@
+meta {
+  name: Update entry with If-Match
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}
+  body: json
+  auth: inherit
+}
+
+headers {
+  If-Match: {{etag}}
+}
+
+body:json {
+  {
+    "title": "Written from Bruno",
+    "status": "updated"
+  }
+}
+
+docs {
+  Sends the ETag saved by an earlier request. Fails with `412` if the entry changed since then; run **Get entry with metadata** to refresh it.
+}
+
+script:post-response {
+  if (res.headers.etag) bru.setVar("etag", res.headers.etag);
+}
+
+tests {
+  test("replaced at the next version", function () {
+    expect(res.status).to.equal(200);
+    expect(res.headers.etag).to.match(/^"\d+-v\d+"$/);
+  });
+}

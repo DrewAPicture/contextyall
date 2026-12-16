@@ -1,0 +1,17 @@
+meta {
+  name: Get deleted entry
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/v1/projects/{{project}}/entries/{{entryKey}}
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("is gone", function () {
+    expect(res.status).to.equal(404);
+  });
+}
