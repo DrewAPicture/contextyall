@@ -1,5 +1,6 @@
 // Integration tests. They need a disposable MySQL database, configured with
-// TEST_DB_HOST, TEST_DB_PORT, TEST_DB_NAME, TEST_DB_USER and TEST_DB_PASSWORD.
+// TEST_DB_HOST, TEST_DB_PORT, TEST_DB_NAME, TEST_DB_USER and TEST_DB_PASSWORD
+// (and TEST_DB_SSL=off for a local database without TLS).
 // The tests drop and recreate every table in it.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
@@ -31,6 +32,8 @@ describe.skipIf(!enabled)('ContextY\'all API', () => {
       database: process.env.TEST_DB_NAME,
       user: process.env.TEST_DB_USER,
       password: process.env.TEST_DB_PASSWORD,
+      ssl: (process.env.TEST_DB_SSL as 'required' | 'verify' | 'off' | undefined) ?? 'required',
+      sslCa: undefined,
     });
     await db.schema.dropTableIfExists('knex_migrations').dropTableIfExists('knex_migrations_lock');
     await db.schema.dropTableIfExists('entries').dropTableIfExists('api_keys').dropTableIfExists('projects');

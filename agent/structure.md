@@ -5,7 +5,7 @@
 | `server.js` | Platform entry; requires `dist/server.js` |
 | `src/server.ts` | Boot: config, DB, migrations + key sync under a boot lock, listen, graceful shutdown |
 | `src/app.ts` | `createApp(db, opts)`: Helmet, `/`, `/health`, mounts routers, 404 and error handlers |
-| `src/config.ts` | Reads env (`PORT`, `DB_*`, `API_KEYS`, `MAX_ENTRY_BYTES`) |
+| `src/config.ts` | Reads env (`PORT`, `DB_*` including `DB_SSL`, `API_KEYS`, `MAX_ENTRY_BYTES`) |
 | `src/routes/entries.ts` | The v1 entries API (list, get, put, delete), ETag/If-Match logic |
 | `src/auth/keys.ts` | API key parsing, hashing, `syncApiKeys`, `findKey` |
 | `src/auth/middleware.ts` | `requireKey(db, scope)` bearer auth scoped to `:projectKey` |

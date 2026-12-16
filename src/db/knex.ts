@@ -15,6 +15,7 @@ export function createDb(config: Config['db']): Knex {
       user: config.user,
       password: config.password,
       charset: 'utf8mb4',
+      ssl: sslOptions(config),
       timezone: 'Z',
     },
     pool: {
@@ -28,4 +29,15 @@ export function createDb(config: Config['db']): Knex {
       },
     },
   });
+}
+
+function sslOptions(config: Config['db']): { rejectUnauthorized: boolean; ca?: string } | undefined {
+  switch (config.ssl) {
+    case 'off':
+      return undefined;
+    case 'verify':
+      return config.sslCa ? { rejectUnauthorized: true, ca: config.sslCa } : { rejectUnauthorized: true };
+    default:
+      return { rejectUnauthorized: false };
+  }
 }

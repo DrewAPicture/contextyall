@@ -50,6 +50,8 @@ That prints the raw key (hand it to the caller; it is shown once) and a line lik
 | --- | --- | --- |
 | `PORT` | Platform | |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Platform (managed MySQL) | |
+| `DB_SSL` | You (optional) | `required` (default): connect over TLS without checking the certificate. `verify`: also check it, against `DB_SSL_CA` or Node's built-in CAs. `off`: plain TCP, for a local database without TLS. MySQL 8 can't do a first login over plain TCP, so leave TLS on in production. |
+| `DB_SSL_CA` | You (optional) | The database's CA certificate (PEM) for `DB_SSL=verify`. `\n` is read as a newline. |
 | `API_KEYS` | You, in the hosting UI | See above. Empty means every request is rejected. |
 | `MAX_ENTRY_BYTES` | You (optional) | Default `1048576`. |
 

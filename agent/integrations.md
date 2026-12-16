@@ -10,7 +10,7 @@ graph LR
 
 | Integration | Purpose | Client | Config | Access pattern |
 |-------------|---------|--------|--------|----------------|
-| MySQL 8 (managed; MariaDB for local) | Projects, API key hashes, entries | Knex over `mysql2` (`src/db/knex.ts`) | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Pooled queries per request; named lock held on one dedicated connection at boot |
+| MySQL 8 (managed; MariaDB for local) | Projects, API key hashes, entries | Knex over `mysql2` (`src/db/knex.ts`) | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA` | Pooled queries per request; named lock held on one dedicated connection at boot |
 | API callers | Read/write entries | HTTP, `Authorization: Bearer` | `API_KEYS` (hashes only) | `/v1/projects/{project}/entries[/{key}]`; `/health` is unauthenticated and runs `SELECT 1` |
 
 - Preview and live share one database, so a preview boot also migrates live's schema.
