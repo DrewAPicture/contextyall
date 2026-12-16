@@ -13,7 +13,7 @@ function int(name: string, raw: string | undefined, fallback: number): number {
  * How to use TLS for the database connection (DB_SSL):
  * - `verify` (default): encrypt, check the certificate against DB_SSL_CA
  *   (PEM), or Node's built-in CAs when DB_SSL_CA is unset, and check that it
- *   names DB_HOST. MySQL 8 authenticates with caching_sha2_password, whose
+ *   names DB_HOST, or DB_SSL_SERVERNAME when that is set. MySQL 8 authenticates with caching_sha2_password, whose
  *   first login sends the password inside TLS, so the certificate is checked
  *   to keep a man in the middle from reading it.
  * - `required`: encrypt, without checking the server's certificate (for a
@@ -39,6 +39,12 @@ export interface Config {
     password: string | undefined;
     ssl: DbSsl;
     sslCa: string | undefined;
+    /**
+     * The host name the database's certificate is issued for, when the app
+     * reaches the database by another name (such as localhost or an IP).
+     * Only used with `verify`.
+     */
+    sslServername?: string;
   };
   apiKeys: string;
   maxEntryBytes: number;
@@ -56,6 +62,7 @@ export function loadConfig(): Config {
       ssl: dbSsl(process.env.DB_SSL),
       // Hosting panels often store multi-line values with literal \n.
       sslCa: process.env.DB_SSL_CA?.replace(/\\n/g, '\n') || undefined,
+      sslServername: process.env.DB_SSL_SERVERNAME?.trim() || undefined,
     },
     apiKeys: process.env.API_KEYS ?? '',
     maxEntryBytes: int('MAX_ENTRY_BYTES', process.env.MAX_ENTRY_BYTES, 1024 * 1024),
