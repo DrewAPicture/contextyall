@@ -1,104 +1,125 @@
 name: Deploy
 
-# Publishing a GitHub release (tagged X.Y.Z on main) tests that tag with the
-# CI workflow and, when the GODADDY_AUTO_DEPLOY repository variable is
-# "true", uploads it to GoDaddy Node.js Hosting's preview and publishes it to
-# live. A manual run from the Actions tab deploys main's tip,
-# picks its mode and defaults to preview only. The deploy itself is the
-# reusable workflow in DrewAPicture/godaddy-nodejs-cicd-actions. Needs the
-# GODADDY_PAT secret in the production environment and the GODADDY_APP_ID
-# repository variable; see README "Deploying to GoDaddy Node.js Hosting".
+# Tests a release with the CI workflow, then uploads it to GoDaddy Node.js
+# Hosting's preview and publishes it to live. Every run deploys the release
+# tag it runs on:
+# - After each release. release-finalize.yml starts this workflow on the new
+#   tag when the GODADDY_AUTO_DEPLOY repository variable is "true". A release
+#   published by a person (not by a workflow) starts it the same way.
+# - By hand from the Actions tab, choosing a release tag under "Use workflow
+#   from".
+# The deploy itself is the reusable workflow in
+# DrewAPicture/godaddy-nodejs-cicd-actions. Needs the GODADDY_PAT secret in the
+# production environment and the GODADDY_APP_ID repository variable; see
+# README "Deploying to GoDaddy Node.js Hosting".
 
 on:
+  # A release created with a workflow's GITHUB_TOKEN doesn't fire this event,
+  # which is why release-finalize.yml starts this workflow itself.
   release:
-    # released: a full release is published, or a prerelease is promoted to
-    # one. Prereleases themselves don't trigger it.
-    types: [released]
+    types: [published]
   workflow_dispatch:
     inputs:
       mode:
-        description: "preview: upload main to preview only. publish-preview: publish whatever is already in preview, untested and unchecked against main. preview-and-publish: upload main, then publish it."
+        description: "preview: upload the release to preview only. publish-preview: publish what is already in preview, no upload. preview-and-publish: upload the release, then publish it."
         type: choice
         options:
           - preview
           - publish-preview
           - preview-and-publish
         default: preview
+      older-release:
+        description: "Allow uploading a release that isn't the latest one (a rollback)."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# One deploy run at a time, check included, so a run's latest-release check
+# can't go stale while it waits behind another run's deploy. Its own name: the
+# reusable workflow's deploy job has a concurrency group of its own. GitHub
+# keeps only one waiting run per group, and a newer one cancels it, so runs
+# that deploy nothing (the same condition as the check job's `if`, negated) get
+# a group of their own instead of cancelling a waiting deploy.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || (vars.GODADDY_AUTO_DEPLOY == 'true' && !github.event.release.prerelease)) && 'deploy-release' || format('deploy-skipped-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 jobs:
+  # Re-running only the failed jobs reuses this job's old result, so a
+  # failed deploy is re-run with "Re-run all jobs", which checks again.
+  check:
+    if: github.event_name == 'workflow_dispatch' || (vars.GODADDY_AUTO_DEPLOY == 'true' && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check this run is on the latest release, from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          MODE: ${{ inputs.mode || 'preview-and-publish' }}
+          OLDER_RELEASE: ${{ inputs.older-release || false }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::Deploy only runs on a release tag. Under \"Use workflow from\", pick the release's tag, not a branch." >&2
+            exit 1
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$TAG isn't an x.y.z release tag." >&2
+            exit 1
+          fi
+          # publish-preview uploads nothing, so the tag it runs on doesn't matter.
+          if [ "$MODE" = "publish-preview" ]; then
+            exit 0
+          fi
+          # Releases come from main. Catches a release published by hand on a
+          # tag that points somewhere else.
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)" || status=""
+          if [ "$status" != "ahead" ] && [ "$status" != "identical" ]; then
+            echo "::error::$TAG ($GITHUB_SHA) isn't a commit on main; not deploying it." >&2
+            exit 1
+          fi
+          if [ "$OLDER_RELEASE" = "true" ]; then
+            exit 0
+          fi
+          # A re-run of an old release's deploy would otherwise put that older
+          # release back on live.
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" || latest=""
+          if [ "$latest" != "$TAG" ]; then
+            echo "::error::$TAG is not the latest release (${latest:-unknown} is). To roll back to it, run Deploy on $TAG with \"older-release\" checked." >&2
+            exit 1
+          fi
+
+  # The release's tagged commit must pass CI before it's uploaded.
+  # publish-preview uploads nothing, so it skips the tests.
   test:
+    needs: check
+    if: inputs.mode != 'publish-preview'
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
     with:
-      # A release tests its tag's commit; a manual run tests main's tip.
-      ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.sha }}
-
-  check-release:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      # A release only deploys if it is the repository's latest release and
-      # its commit is on main, so publishing (or re-running) an older release
-      # can't put older code back on live, and a tag on another branch can't
-      # ship. It runs after the tests, so the check is as close to the upload
-      # as it can be: a newer release published while this one was testing
-      # fails it, instead of this older one deploying after it. It runs for
-      # every non-prerelease release whatever GODADDY_AUTO_DEPLOY says, so the
-      # check and the deploy job's condition can't disagree if the variable
-      # changes mid-run. On a manual run the job does nothing.
-      - name: Check the release is the latest and on main
-        if: github.event_name == 'release' && !github.event.release.prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-          SHA: ${{ needs.test.outputs.sha }}
-        run: |
-          set -euo pipefail
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          if [[ "$latest" != "$TAG" ]]; then
-            echo "::error::$TAG isn't the latest release ($latest is); not deploying it." >&2
-            exit 1
-          fi
-          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq .status)"
-          if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
-            echo "::error::$TAG ($SHA) isn't on main (compare status: $status); not deploying it." >&2
-            exit 1
-          fi
+      ref: ${{ github.sha }}
 
   deploy:
-    needs: [test, check-release]
-    # Manual runs deploy. A release deploys when GODADDY_AUTO_DEPLOY is
-    # "true" (prereleases never do).
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.prerelease && vars.GODADDY_AUTO_DEPLOY == 'true')
+    needs: [check, test]
+    # Runs when check passed and the tests passed or were skipped
+    # (publish-preview).
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     uses: DrewAPicture/godaddy-nodejs-cicd-actions/.github/workflows/reusable-gd-nodejs-deploy.yml@c2d74cc2fe35bec3c7507a99e60cd8655b189507 # 1.0.0
     permissions:
       contents: read
     with:
-      # Holds GODADDY_PAT. Limit its deployment branches and tags to main and
-      # the release tags so no other branch's workflow run can read the token.
+      # Holds GODADDY_PAT. Limit its deployment branches and tags to release
+      # tags, so no branch's workflow run can read the token.
       environment: production
       app-id: ${{ vars.GODADDY_APP_ID }}
-      # Upload exactly the commit the test job tested, so nothing newer rides
-      # along. A manual run also refuses to deploy if main has moved on since
-      # (a merge mid-run or a re-run of an old run), so live can't go back to
-      # an older commit; a release was checked in check-release instead, and
-      # main is expected to have moved past an older tag. publish-preview
-      # uploads nothing and publishes whatever preview holds, which the test
-      # job never saw.
-      ref: ${{ needs.test.outputs.sha }}
-      require-branch-tip: ${{ github.event_name == 'workflow_dispatch' && 'main' || '' }}
-      # A release publishes; a manual run follows its mode. Every run shares
-      # the reusable workflow's one concurrency group, where GitHub keeps only
-      # the newest pending deploy: a run queued behind a waiting deploy
-      # cancels it (see README).
-      mode: ${{ github.event_name == 'release' && 'preview-and-publish' || inputs.mode }}
+      # The source is the tagged commit this run is on (the reusable
+      # workflow's default ref), the same commit CI just tested.
+      # A release publishes; a manual run follows its mode.
+      mode: ${{ inputs.mode || 'preview-and-publish' }}
       exclude-paths: .github .claude test vitest.config.ts
     secrets:
       GODADDY_PAT: ${{ secrets.GODADDY_PAT }}

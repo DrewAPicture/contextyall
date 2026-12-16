@@ -13,8 +13,10 @@
 | `src/scripts/new-key.ts` | CLI behind `npm run key:new` |
 | `test/api.test.ts` | Single integration suite for the whole API |
 | `.claude/skills/review-loop/` | PR review loop skill |
+| `.claude/skills/release/` | Release skill: opens the `release/x.y.z` PR |
 | `.github/workflows/ci.yml` | CI: typecheck, build and tests on PRs and pushes to `main`; Deploy calls it |
-| `.github/workflows/deploy.yml` | Deploy workflow: runs CI, checks the release, then deploys |
+| `.github/workflows/release-finalize.yml` | On a merged release PR: tags, creates the GitHub release, starts Deploy |
+| `.github/workflows/deploy.yml` | Deploy a release tag: checks it, runs CI on it, then deploys |
 
 Where to add things:
 - New endpoint: a router in `src/routes/`, mounted in `src/app.ts` under `/v1/projects/:projectKey`.
