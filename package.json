@@ -1,6 +1,6 @@
 {
   "name": "contextyall",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "ContextY'all: a per-project context store with an HTTP API for agents and API consumers.",
   "license": "MIT",
