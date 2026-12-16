@@ -5,18 +5,20 @@ meta {
 }
 
 get {
-  url: {{baseUrl}}/v1/projects/{{project}}/entries?prefix=bruno/&limit=100
+  url: {{baseUrl}}/v1/projects/{{project}}/entries?prefix={{entryKey}}&limit=10
   body: none
   auth: inherit
 }
 
 params:query {
-  prefix: bruno/
-  limit: 100
+  prefix: {{entryKey}}
+  limit: 10
 }
 
 docs {
   Entry metadata sorted by key. Pass `next` as `after` for the next page.
+
+  Lists by `entryKey` itself as the prefix, so the key sorts first on the page wherever `entryKey` lives.
 }
 
 tests {
