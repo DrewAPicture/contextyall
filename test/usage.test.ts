@@ -38,6 +38,18 @@ describe('/usage', () => {
     expect(res.text).not.toContain('"><script>');
   });
 
+  it('only prints an http(s) origin with a well-formed host, and keeps pages out of shared caches', async () => {
+    const res = await request(app).get('/usage')
+      .set('Host', 'docs.example.test')
+      .set('X-Forwarded-Proto', 'https://attacker.example/x?');
+    expect(res.text).toContain('BASE=https://docs.example.test/v1/projects/my-app');
+    expect(res.text).not.toContain('attacker.example');
+    const bad = await request(app).get('/usage').set('Host', 'attacker.example/x?');
+    expect(bad.text).toContain('BASE=http://localhost/v1/projects/my-app');
+    expect(res.headers['cache-control']).toBe('private, max-age=300');
+    expect(res.headers.vary).toMatch(/Host/);
+  });
+
   it('accepts a trailing slash', async () => {
     expect((await request(app).get('/usage/entries/store/')).status).toBe(200);
   });

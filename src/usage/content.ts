@@ -180,7 +180,7 @@ const data: Page = {
 </tbody></table></div>
 <ul>
 <li>JSON isn't re-serialised. Key order, spacing and large integers come back exactly as you wrote them.</li>
-<li>The type is stored lowercased, without parameters. A <code>charset</code> other than <code>utf-8</code> or <code>us-ascii</code> gets <code>415 unsupported_charset</code>.</li>
+<li>The type is stored lowercased, without parameters. A <code>charset</code> other than <code>utf-8</code>, <code>utf8</code> or <code>us-ascii</code> gets <code>415 unsupported_charset</code>.</li>
 <li>Bytes that aren't valid UTF-8 get <code>415 invalid_utf8</code>. Binary files such as images, PDFs or zips can't be stored directly; base64-encode them into a JSON field if you need to.</li>
 <li>There's no querying inside a body. You fetch an entry by its key, or <a href="/usage/entries/list">list keys by prefix</a>.</li>
 </ul>`,
@@ -198,7 +198,7 @@ const data: Page = {
       html: `
 <p>Keys work like file paths: use <code>/</code> to group related entries, then list a group by its prefix.</p>
 <ul>
-<li>Up to 255 characters.</li>
+<li>Up to 255 characters, counted in UTF-16 code units: most emoji count as 2.</li>
 <li>Case-sensitive: <code>Roadmap</code> and <code>roadmap</code> are two different entries. Keys sort byte by byte.</li>
 <li>No empty path segments, so no leading or trailing <code>/</code> and no <code>//</code>.</li>
 <li>No control characters and no trailing space.</li>
@@ -308,7 +308,7 @@ ${code('bash', String.raw`
 curl "$BASE/entries/prs/42" -H "Authorization: Bearer $KEY"
 # {"title":"Add checkout flow","status":"in review"}
 `)}
-<p>You get exactly what was stored, with its original <code>Content-Type</code>. The <code>ETag</code> and <code>Last-Modified</code> headers carry its version and when it was last written; add <code>-i</code> to curl to see them. A key that doesn't exist gets <code>404 {"error":"not_found"}</code>.</p>`,
+<p>You get exactly what was stored, with its original <code>Content-Type</code> plus <code>; charset=utf-8</code>. The <code>ETag</code> and <code>Last-Modified</code> headers carry its version and when it was last written; add <code>-i</code> to curl to see them. A key that doesn't exist gets <code>404 {"error":"not_found"}</code>.</p>`,
     },
     {
       id: 'with-metadata',
@@ -509,7 +509,7 @@ const errors: Page = {
 <tr><td class="num">400</td><td><code>invalid_json</code></td><td>A JSON type was sent and the body doesn't parse</td></tr>
 <tr><td class="num">400</td><td><code>invalid_if_match</code></td><td><code>If-Match</code> isn't an ETag like <code>"812-v3"</code></td></tr>
 <tr><td class="num">400</td><td><code>invalid_if_none_match</code></td><td><code>If-None-Match</code> on a <code>PUT</code> is anything but <code>*</code></td></tr>
-<tr><td class="num">400</td><td><code>bad_request</code></td><td>The request couldn't be parsed, such as a malformed percent-encoding</td></tr>
+<tr><td class="num">400, 415</td><td><code>bad_request</code></td><td>The request couldn't be parsed, such as a malformed percent-encoding (400) or a <code>Content-Encoding</code> other than <code>gzip</code>, <code>deflate</code>, <code>br</code> or <code>zstd</code> (415)</td></tr>
 <tr><td class="num">401</td><td><code>missing_token</code></td><td>No bearer token</td></tr>
 <tr><td class="num">401</td><td><code>invalid_token</code></td><td>Unknown or revoked key</td></tr>
 <tr><td class="num">403</td><td><code>insufficient_scope</code></td><td>The key lacks the read or write permission; <code>required</code> names which</td></tr>
@@ -560,7 +560,7 @@ const headers: Page = {
 <tbody>
 <tr><td><code>ETag</code></td><td>Reads, writes, and <code>412</code> responses</td><td>The entry's id and version, such as <code>"812-v3"</code></td></tr>
 <tr><td><code>Last-Modified</code></td><td>Reads of one entry</td><td>When it was last written, to the second</td></tr>
-<tr><td><code>Content-Type</code></td><td>Reads of one entry</td><td>The stored type; <code>application/json</code> with <code>?meta=1</code></td></tr>
+<tr><td><code>Content-Type</code></td><td>Reads of one entry</td><td>The stored type with <code>; charset=utf-8</code> added; <code>application/json; charset=utf-8</code> with <code>?meta=1</code></td></tr>
 <tr><td><code>WWW-Authenticate</code></td><td><code>401</code> responses</td><td><code>Bearer</code>, with <code>error="invalid_token"</code> for a bad key</td></tr>
 </tbody></table></div>`,
     },
@@ -580,7 +580,7 @@ const limits: Page = {
 <thead><tr><th scope="col">What</th><th scope="col">Limit</th><th scope="col">Over it</th></tr></thead>
 <tbody>
 <tr><td>Entry body</td><td>{{MAX_ENTRY}}</td><td><code>413 entry_too_large</code></td></tr>
-<tr><td>Entry key</td><td class="num">255 characters</td><td><code>400 invalid_key</code></td></tr>
+<tr><td>Entry key</td><td class="num">255 UTF-16 code units</td><td><code>400 invalid_key</code></td></tr>
 <tr><td>Project key</td><td class="num">64 characters</td><td><code>npm run key:new</code> refuses it, and the app won't start with it in <code>API_KEYS</code></td></tr>
 <tr><td><code>Content-Type</code></td><td class="num">127 characters</td><td><code>400 invalid_content_type</code></td></tr>
 <tr><td>Entries per list page</td><td class="num">100 by default, 1000 at most</td><td>Capped at 1000</td></tr>
