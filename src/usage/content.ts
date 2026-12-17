@@ -479,15 +479,21 @@ curl -X DELETE "$BASE/entries/prs/42" \
 <p>There's no bulk delete. To clear every entry under a prefix, list it and delete each key. The list changes as you delete, so this loop lists again from the start each round rather than paging:</p>
 ${code('bash', String.raw`
 while :; do
-  KEYS=$(curl -s "$BASE/entries?prefix=scratch/&limit=1000" \
-    -H "Authorization: Bearer $KEY" | jq -r '.entries[].key')
+  LIST=$(curl -sf "$BASE/entries?prefix=scratch/&limit=1000" \
+    -H "Authorization: Bearer $KEY") || { echo "List failed" >&2; break; }
+  # Percent-encode each path segment, one key per line.
+  KEYS=$(printf '%s' "$LIST" | jq -r '.entries[].key | split("/") | map(@uri) | join("/")')
   [ -z "$KEYS" ] && break
-  for k in $KEYS; do
-    curl -s -o /dev/null -X DELETE "$BASE/entries/$k" -H "Authorization: Bearer $KEY"
-  done
+  deleted=0
+  while IFS= read -r k; do
+    curl -sf --path-as-is -o /dev/null -X DELETE "$BASE/entries/$k" \
+      -H "Authorization: Bearer $KEY" && deleted=$((deleted + 1))
+  done <<< "$KEYS"
+  # Stop rather than retry forever if nothing could be deleted.
+  [ "$deleted" -eq 0 ] && { echo "No deletes succeeded" >&2; break; }
 done
 `)}
-<p>The loop assumes keys made only of URL-safe characters, as <a href="/usage/entries/data#naming-keys">Naming keys</a> recommends.</p>`,
+<p>The loop percent-encodes each segment of a key, so keys with spaces, <code>#</code> or <code>%</code> work too, and <code>--path-as-is</code> stops curl from resolving a <code>..</code> segment into another key. It stops when a round deletes nothing, such as when every remaining delete fails, rather than listing the same keys forever.</p>`,
     },
   ],
 };
