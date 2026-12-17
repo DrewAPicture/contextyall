@@ -418,15 +418,20 @@ ${endpoint('PUT', '/v1/projects/{project}/entries/{key}', 'write')}
 </ol>
 ${code('bash', String.raw`
 # 1. Read. The ETag includes its double quotes, like "812-v1".
-ETAG=$(curl -s "$BASE/entries/prs/42?meta=1" \
-  -H "Authorization: Bearer $KEY" | jq -r .etag)
-
-# 2 and 3. Write back only if nobody else has written since.
-curl -X PUT "$BASE/entries/prs/42" \
-  -H "Authorization: Bearer $KEY" \
-  -H "Content-Type: application/json" \
-  -H "If-Match: $ETAG" \
-  --data-binary '{"title":"Add checkout flow","status":"merged"}'
+# Stop if the read fails: an empty If-Match would make curl drop the
+# header and send an unguarded PUT.
+if META=$(curl -sf "$BASE/entries/prs/42?meta=1" \
+     -H "Authorization: Bearer $KEY") &&
+   ETAG=$(printf '%s' "$META" | jq -re .etag); then
+  # 2 and 3. Write back only if nobody else has written since.
+  curl -X PUT "$BASE/entries/prs/42" \
+    -H "Authorization: Bearer $KEY" \
+    -H "Content-Type: application/json" \
+    -H "If-Match: $ETAG" \
+    --data-binary '{"title":"Add checkout flow","status":"merged"}'
+else
+  echo "Read failed; not writing" >&2
+fi
 `)}
 <p>An ETag is the entry's internal id and its version, as in <code>"812-v3"</code>. An entry that's deleted and created again starts over at version 1 with a new id, so an old ETag never matches it. Weak ETags such as <code>W/"812-v3"</code> are accepted too.</p>`,
     },
