@@ -10,10 +10,14 @@ const VERSION: string = JSON.parse(readFileSync(join(__dirname, '..', '..', 'pac
 // A host name, IPv4 address or [IPv6] address, with an optional port.
 const HOST = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
 
-/** The origin to print in examples: http or https, and a well-formed host. */
+/**
+ * The origin to print in examples: http or https, and a well-formed host.
+ * With `trust proxy` on, req.protocol and req.host read X-Forwarded-Proto and
+ * X-Forwarded-Host, so a proxy that rewrites Host still yields the public origin.
+ */
 function requestOrigin(req: Request): string {
   const protocol = req.protocol === 'http' ? 'http' : 'https';
-  const host = req.get('host') ?? '';
+  const host = req.host ?? '';
   return `${protocol}://${HOST.test(host) ? host : 'localhost'}`;
 }
 
@@ -38,12 +42,12 @@ export function usageRouter(opts: { maxEntryBytes: number }): Router {
       version: VERSION,
     };
     // The pages print the request's origin in every example, and the client
-    // controls Host and X-Forwarded-Proto. Keep them out of shared caches so
+    // controls Host and the X-Forwarded-* headers. Keep them out of shared caches so
     // one request can't change the base URL other readers copy.
     res.status(found ? 200 : 404)
       .type('html')
       .set('Cache-Control', 'private, max-age=300')
-      .set('Vary', 'Host, X-Forwarded-Proto')
+      .set('Vary', 'Host, X-Forwarded-Host, X-Forwarded-Proto')
       .send(renderPage(found, ctx));
   });
 

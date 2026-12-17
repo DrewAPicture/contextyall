@@ -48,6 +48,20 @@ describe('/usage', () => {
     expect(bad.text).toContain('BASE=http://localhost/v1/projects/my-app');
     expect(res.headers['cache-control']).toBe('private, max-age=300');
     expect(res.headers.vary).toMatch(/Host/);
+    expect(res.headers.vary).toMatch(/X-Forwarded-Host/);
+  });
+
+  it('prints the forwarded host when a proxy rewrites Host', async () => {
+    const res = await request(app).get('/usage')
+      .set('Host', '127.0.0.1:3000')
+      .set('X-Forwarded-Host', 'app.example.test')
+      .set('X-Forwarded-Proto', 'https');
+    expect(res.text).toContain('BASE=https://app.example.test/v1/projects/my-app');
+    expect(res.text).not.toContain('127.0.0.1');
+    const bad = await request(app).get('/usage')
+      .set('Host', 'docs.example.test')
+      .set('X-Forwarded-Host', 'attacker.example/x?');
+    expect(bad.text).toContain('BASE=http://localhost/v1/projects/my-app');
   });
 
   it('accepts a trailing slash', async () => {
