@@ -39,7 +39,12 @@ export function describeBytes(n: number): string {
 }
 
 function fill(html: string, ctx: RenderContext): string {
-  return html.replaceAll('{{ORIGIN}}', esc(ctx.origin)).replaceAll('{{MAX_ENTRY}}', describeBytes(ctx.maxEntryBytes));
+  return html
+    .replaceAll('{{ORIGIN}}', esc(ctx.origin))
+    .replaceAll('{{MAX_ENTRY}}', describeBytes(ctx.maxEntryBytes))
+    // Inline code stays on one line in running text, except long snippets
+    // that would overflow a phone screen.
+    .replace(/(?<!<pre>)<code>([^<]{25,})<\/code>/g, '<code class="wrap">$1</code>');
 }
 
 function nav(current: Page | undefined): string {

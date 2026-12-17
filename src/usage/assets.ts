@@ -150,6 +150,7 @@ code { font-family: var(--mono); font-size: 0.875em; }
 :not(pre) > code { background: var(--inline-code); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
 /* Keep short inline code such as If-Match on one line in running text. */
 p > code, li > code { white-space: nowrap; }
+p > code.wrap, li > code.wrap { white-space: normal; }
 
 /* Endpoint signature */
 .endpoint {
