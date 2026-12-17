@@ -15,6 +15,7 @@ All endpoints take `Authorization: Bearer <api key>`. A key belongs to one proje
 | `PUT` | `/v1/projects/{project}/entries/{key}` | write | Create (`201`) or replace (`200`) an entry. The body is stored as UTF-8 text with its `Content-Type`: bodies that are not valid UTF-8, or that declare another charset, get `415`. JSON bodies must parse. |
 | `DELETE` | `/v1/projects/{project}/entries/{key}` | write | Delete an entry (`204`). |
 | `GET` | `/health` | none | App and database status. |
+| `GET` | `/usage` | none | The API usage reference: HTML pages on storing, reading, editing and deleting entries, keys and errors. |
 
 Keys can contain `/` to group things, for example `prs/42`, `security/2026-12-zap`, `roadmap`. They are case-sensitive, up to 255 characters, and can't end with a space.
 

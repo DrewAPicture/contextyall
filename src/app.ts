@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
 import type { Knex } from 'knex';
 import { entriesRouter } from './routes/entries';
+import { usageRouter } from './routes/usage';
 
 export function createApp(db: Knex, opts: { maxEntryBytes: number }) {
   const app = express();
@@ -22,6 +23,7 @@ export function createApp(db: Knex, opts: { maxEntryBytes: number }) {
     }
   });
 
+  app.use('/usage', usageRouter(opts));
   app.use('/v1/projects/:projectKey', entriesRouter(db, opts));
 
   app.use((_req, res) => {
